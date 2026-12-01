@@ -17,12 +17,25 @@ TextFold to Zotero Plus 将 [TextFold](https://github.com/chenxiachan/textfold) 
 | 多语言标签配色 | 一条颜色规则可包含多个关键词，以可删除的标签块展示。可设置默认高亮色，笔记末尾的标签决定规则色。 |
 | 同步反馈 | 设置页显示本次处理的笔记数量和需要查看的冲突。 |
 
+## 运作流程
+
+```mermaid
+flowchart LR
+    accTitle: 从 TextFold 笔记到 Zotero
+    read["在 TextFold 中添加高亮、评论或提问"] --> link{"已关联 Zotero 条目？"}
+    link -->|是| locate{"能在对应 PDF 中找到选区？"}
+    link -->|否| choose["选择目标分类或关联已有条目"]
+    choose --> locate
+    locate -->|是| highlight["生成 Zotero PDF 高亮"]
+    locate -->|否| note["在 Zotero 文献条目下保存子笔记"]
+```
+
 ## 安装
 
 支持 Windows 和 macOS 上的 **Zotero 桌面版 10.0.x**。上游以 **TextFold 0.10.57** 为兼容基线。两个平台使用同一份 XPI。
 
 1. [从源码构建 XPI](#构建与测试)，然后在 Zotero 打开「工具 → 插件」。
-2. 将 `dist/TextFold-Zotero-Sync-Plus-1.2.6.xpi` 拖入插件窗口。
+2. 将 `dist/` 下构建好的 `TextFold-Zotero-Sync-Plus-*.xpi` 拖入插件窗口。
 3. 通过「工具 → TextFold → Zotero → 设置与状态…」打开设置页。
 
 Plus 使用独立的插件 ID，沿用 Zotero 配置目录下的 `textfold-zotero-sync` 数据。从上游插件或先前的本地构建切换时，请先停用旧插件。使用同一个 Zotero 配置文件时，Plus 可以接续原有配色设置和同步记录。本构建使用手动 XPI 更新。
@@ -46,6 +59,8 @@ Plus 使用独立的插件 ID，沿用 Zotero 配置目录下的 `textfold-zoter
 
 在「标签颜色」中点「添加颜色规则」，输入 `方法` 或 `method`，按回车生成标签块。可以一次粘贴用逗号或空格分隔的多个词。选中颜色后点「保存」。「默认高亮色」用于末尾没有匹配标签的高亮，也适用于没有评论的纯高亮。
 
+<img src="docs/assets/zotero-settings.png" width="780" alt="Zotero 设置页，显示多关键词配色、默认高亮色和同步选项">
+
 在 TextFold 笔记末尾加上带 `#` 的标签，既可以在正文后空一格，也可以单独写在最后一行：
 
 ```text
@@ -53,7 +68,16 @@ Plus 使用独立的插件 ID，沿用 Zotero 配置目录下的 `textfold-zoter
 #方法 #复现
 ```
 
-同一条笔记有多个末尾标签时，从左到右采用第一个命中颜色规则的标签。正文中的标签也会同步成可搜索的 Zotero 标签。导入后的 Zotero 评论会省去末尾的标签文本，标签本身仍保留。TextFold 中的原文可用于自己的导出。
+同一条笔记有多个末尾标签时，从左到右采用第一个命中颜色规则的标签。Zotero 评论会保留原来的 `#标签` 文本，正文和末尾识别到的标签也会同步成可搜索的 Zotero 标签。
+
+```mermaid
+flowchart LR
+    accTitle: TextFold 标签如何决定 Zotero 高亮颜色
+    note["TextFold 评论"] --> match{"末尾有标签命中颜色规则？"}
+    match -->|有| rule["使用第一个命中标签的颜色"]
+    match -->|无| fallback["使用默认高亮色"]
+    note --> tags["评论保留原有 #标签<br/>并同步为 Zotero 标签"]
+```
 
 ## 数据与同步行为
 

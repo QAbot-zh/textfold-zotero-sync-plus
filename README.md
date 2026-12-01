@@ -17,12 +17,25 @@ This independently maintained derivative is based on [TextFold to Zotero v1.1.0 
 | Tag colors | Group keywords in different languages under one color, edit them as removable chips, and choose the default highlight color. Tags at the end of the note determine its color. |
 | Import status | See how many notes were processed and inspect conflicts in the settings pane. |
 
+## How it works
+
+```mermaid
+flowchart LR
+    accTitle: From a TextFold note to Zotero
+    read["Highlight, comment, or ask in TextFold"] --> link{"Zotero item linked?"}
+    link -->|Yes| locate{"Selection found in the matching PDF?"}
+    link -->|No| choose["Choose a collection or link an existing item"]
+    choose --> locate
+    locate -->|Yes| highlight["Zotero PDF highlight"]
+    locate -->|No| note["Child note under the Zotero item"]
+```
+
 ## Install
 
 The add-on targets **Zotero Desktop 10.0.x** on Windows and macOS. The upstream compatibility baseline is **TextFold 0.10.57**. The same XPI works on both platforms.
 
 1. [Build the XPI](#build-and-test), then open **Tools → Plugins** in Zotero.
-2. Drag `dist/TextFold-Zotero-Sync-Plus-1.2.6.xpi` into the Plugins window.
+2. Drag the `TextFold-Zotero-Sync-Plus-*.xpi` built in `dist/` into the Plugins window.
 3. Open **Tools → TextFold → Zotero → Settings and status…**.
 
 Plus uses its own add-on ID and keeps the existing transfer data under `textfold-zotero-sync` in the Zotero profile. When switching from the upstream add-on or an earlier local build, disable that add-on first. Plus can reuse the prior settings and note mappings from the same Zotero profile. This build uses manual XPI updates.
@@ -46,6 +59,8 @@ Plus starts transferring notes after import. Subsequent transfers follow the sav
 
 In **Tag colors**, select **Add color rule**, enter a keyword such as `方法` or `method`, and press Enter. Paste several keywords separated by commas or spaces to add them together. Click a swatch and **Save**. The **Default color** applies when no rule matches, including highlights with no comment.
 
+<img src="docs/assets/zotero-settings.png" width="780" alt="Zotero settings showing grouped tag color rules, the default highlight color, and sync controls">
+
 In TextFold, put tags at the end of the note, either after a space on the last line or on a separate final line:
 
 ```text
@@ -53,7 +68,16 @@ Compare the observation windows in the ablation.
 #method #repro
 ```
 
-The first trailing tag with a color rule sets the PDF highlight color. Inline hashtags still become searchable Zotero tags. The add-on omits trailing tag text from the Zotero comment and keeps the tags themselves. TextFold retains the original comment for its own exports.
+The first trailing tag with a color rule sets the PDF highlight color. All recognized hashtags, including inline ones, remain in the Zotero comment and are also synced as searchable Zotero tags.
+
+```mermaid
+flowchart LR
+    accTitle: How a TextFold hashtag sets a Zotero highlight color
+    note["TextFold comment"] --> match{"Any trailing hashtag matches a color rule?"}
+    match -->|Yes| rule["Use the first matching tag's color"]
+    match -->|No| fallback["Use the default highlight color"]
+    note --> tags["Keep hashtags in the comment<br/>and sync them as Zotero tags"]
+```
 
 ## Data and sync behavior
 
