@@ -25,13 +25,49 @@ assert.deepEqual(c.noteCoding({text:'Context #method\n\n#BARRIER #Method #unknow
   {tags:['barrier','method','unknown'],color:'#ff6666'});
 assert.deepEqual(c.noteCoding({text:'#Klima/ÖPNV'},map),{tags:['klima/öpnv'],color:'#5fb236'});
 assert.deepEqual(c.noteCoding({text:'A prose mention of #method'},map),{tags:['method'],color:'#2ea8e5'});
+assert.deepEqual(c.noteCoding({text:'See #method for details. #unknown'},map),
+  {tags:['unknown','method'],color:null});
+assert.deepEqual(c.noteCoding({text:'See #method for details.\n#unknown #barrier #method  '},map),
+  {tags:['unknown','barrier','method'],color:'#ff6666'});
 assert.deepEqual(c.noteCoding({text:'Memo',thread:[{a:'#method'}]},map),{tags:[],color:null});
 assert.throws(()=>c.validateCodeColors([['#method','cyan']]), /Zotero palette/);
 assert.throws(()=>c.validateCodeColors([['#method','#ff6666'], ['METHOD','#2ea8e5']]), /already exists/);
 assert.deepEqual(c.validateCodeColors([]),{});
+const groupedRows = [['#方法，Method、Methode','#5fb236'], ['流程','#5fb236']];
+const groupedColors = c.validateCodeColors(groupedRows);
+const groups = groupedRows.map(([text]) => c.ruleKeywords(text));
+assert.deepEqual(c.colorRuleRows({codeColors:groupedColors,codeColorGroups:groups}),
+  [['方法, method, methode','#5fb236'], ['流程','#5fb236']]);
+assert.deepEqual(c.colorRuleRows({codeColors:map}), Object.entries(map));
+assert.deepEqual(c.noteCoding({text:'An example #METHOD'},groupedColors),{tags:['method'],color:'#5fb236'});
+assert.deepEqual(c.noteCoding({text:'一个例子 #方法'},groupedColors),{tags:['方法'],color:'#5fb236'});
+assert.throws(()=>c.validateCodeColors([['， ；','#5fb236']]), /valid hashtag/);
+assert.throws(()=>c.validateCodeColors([...groupedRows,['METHOD','#ff6666']]), /already exists/);
 
 assert.deepEqual(c.noteCoding({text:'Windows comment\r\nSee (#Method), #Tag.\r\nExtra line.'},map),
-  {tags:['method','tag'],color:'#2ea8e5'});
+  {tags:['method','tag'],color:null});
 assert.deepEqual(c.noteCoding({text:'#tag'}),{tags:['tag'],color:null});
 assert.deepEqual(c.noteCoding({text:'https://example.com?q=#method [ref](#method) \\#method `#method`'}),{tags:[],color:null});
 assert.equal(c.annotationComment({text:'Mein Kommentar'}), 'Mein Kommentar');
+assert.equal(c.annotationComment({text:'去噪扩散概率模型 #note'}), '去噪扩散概率模型');
+assert.equal(c.annotationComment({text:'#note #方法'}), '');
+assert.equal(c.annotationComment({text:'See #method in the text.\n\n#note #方法\n'}), 'See #method in the text.');
+assert.equal(c.annotationComment({text:'Keep \x60#literal\x60 and https://example.org/#note'}), 'Keep \x60#literal\x60 and https://example.org/#note');
+assert.deepEqual(c.noteCoding({text:'去噪扩散概率模型 #note'}).tags, ['note']);
+assert.ok(!c.noteHTML('paper', {id:'n1',text:'comment #note'}).includes('#note'));
+
+const asPage = text => {
+  const chars = Array.from(text, c => ({c}));
+  return {chars, index:c.pageIndex(chars)};
+};
+const sentence = 'These sections describe DDPMs in detail.';
+const pages = [asPage('Compare iDDPM and DDPM elsewhere.'), asPage(sentence)];
+const hit = c.selectedSpan(pages, {text:'DDPM', sentence});
+assert.equal(hit.page, 1);
+assert.equal(sentence.slice(hit.start, hit.end), 'DDPM');
+assert.equal(c.selectedSpan([pages[1],pages[1]], {text:'DDPM',sentence}), null);
+assert.equal(c.selectedSpan(pages, {text:'nope',sentence}), null);
+assert.equal(c.selectedSpan([asPage('iDDPM')], {text:'DDPM'}), null);
+const context = 'This code is fast; that code is slow.';
+const byContext = c.selectedSpan([asPage(context)], {text:'code',prefix:'that ',suffix:' is slow.'});
+assert.equal(byContext.start, context.lastIndexOf('code'));

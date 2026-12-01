@@ -16,6 +16,63 @@
 #tfz-preferences h2 { font-size: 1.22em; font-weight: 650; margin: 0 0 7px; }
 #tfz-preferences p { margin: 0 0 12px; line-height: 1.5; }
 #tfz-preferences .tfz-muted { color: var(--tfz-muted); max-width: 68ch; }
+#tfz-rules {
+  max-height: min(18em, 42vh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+#tfz-rules:not(:empty) { padding: 4px; margin-block-end: 6px; border-block: 1px solid var(--tfz-line); }
+#tfz-preferences #tfz-color-panel {
+  container-type: inline-size;
+  padding: 9px 11px 11px;
+  margin-block-end: 12px;
+  border: 1px solid light-dark(#bbc8d7, #556172);
+  border-radius: 8px;
+  background: light-dark(#f6f8fb, #282e37);
+}
+#tfz-color-panel + .tfz-section { border-block-start: 0; }
+#tfz-color-panel .tfz-color-header, #tfz-default-palette {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+#tfz-color-panel .tfz-color-header { justify-content: space-between; margin-block-end: 4px; }
+#tfz-color-panel .tfz-color-header h2 { margin: 0; }
+#tfz-color-panel p[data-tfz-text="colorsHelp"] { margin-block-end: 4px; max-width: none; }
+#tfz-color-panel .tfz-keywords {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--tfz-line);
+  border-radius: 5px;
+  background: light-dark(#fff, #20232a);
+  cursor: text;
+}
+#tfz-color-panel .tfz-keywords:focus-within { border-color: var(--tfz-accent); }
+#tfz-color-panel .tfz-keywords input[type="text"] {
+  flex: 1 1 8ch; width: 8ch; min-width: 0; min-height: 24px;
+  border: 0; outline: 0; background: transparent; padding: 1px 3px;
+}
+#tfz-color-panel .tfz-chip {
+  display: inline-flex; align-items: center; gap: 2px; max-width: 100%;
+  box-sizing: border-box; padding-inline-start: 7px; border-radius: 5px;
+  background: color-mix(in srgb, var(--tfz-rule-color) 30%, light-dark(#fff,#20232a));
+  border: 1px solid color-mix(in srgb, var(--tfz-rule-color) 65%, var(--tfz-line));
+}
+#tfz-color-panel .tfz-chip span { min-width: 0; overflow-wrap: anywhere; }
+#tfz-color-panel .tfz-chip button {
+  flex: none; min-height: 22px; min-width: 22px; padding: 0; margin: 0;
+  border: 0; border-radius: 4px; color: inherit; background: transparent; cursor: pointer;
+}
+#tfz-color-panel .tfz-chip button:hover { background: light-dark(#0002,#fff2); }
+@container (max-width: 440px) {
+  #tfz-rules .tfz-rule { grid-template-columns: 1fr auto; gap: 4px; }
+  #tfz-rules .tfz-keywords { grid-column: 1 / -1; }
+}
 #tfz-preferences .tfz-rule {
   display: grid;
   grid-template-columns: minmax(100px, 1fr) auto auto;

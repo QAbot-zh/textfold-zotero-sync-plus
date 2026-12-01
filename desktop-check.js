@@ -11,6 +11,17 @@ async function checkDesktop() {
     const service = Zotero.TextFoldZoteroSync;
     const check = (condition, message) => { if (!condition) throw new Error(message); };
     check(service?.libraryRoot === Services.env.get('TEXTFOLD_DATA'), 'Add-on did not start in the test profile');
+    const preferences = service.openPreferences();
+    const waitFor = async (read, label) => {
+      for (let retry = 0; retry < 50; retry++) {
+        const value = read();
+        if (value) return value;
+        await new Promise(resolve => timers.setTimeout(resolve, 100));
+      }
+      throw new Error(label);
+    };
+    const find = id => preferences.document.getElementById('tfz-' + id);
+    await waitFor(() => find('save')?.disabled, 'TextFold preferences did not initialize');
     const paper = 'desktop-fixture';
     const text = 'A unique scientific passage for the desktop annotation test.';
     const note = {id:'n-fixture', kind:'note', anchor:{quote:{exact:text}}, text:'Wissenschaftlicher Kommentar'};
@@ -67,31 +78,46 @@ async function checkDesktop() {
     check(annotation.getTags().map(t => t.tag).sort().join() === 'Methode,grenze,method,tag',
       'Unmapped or inline hashtags were not added');
     check(annotation.annotationColor === '#a28ae5', 'An unmapped tag changed the color');
-    const preferences = service.openPreferences();
-    const waitFor = async (read, label) => {
-      for (let retry = 0; retry < 50; retry++) {
-        const value = read();
-        if (value) return value;
-        await new Promise(resolve => timers.setTimeout(resolve, 100));
-      }
-      throw new Error(label);
-    };
-    const find = id => preferences.document.getElementById('tfz-' + id);
-    await waitFor(() => find('save')?.disabled, 'TextFold preferences did not initialize');
-    for (const [tag, color] of [['grenze','#ff6666'], ['method','#2ea8e5']]) {
+    for (let i = 0; i < 12; i++) find('add').click();
+    const rules = find('rules');
+    check(rules.scrollHeight > rules.clientHeight && rules.scrollTop > 0, 'New rule did not scroll into view');
+    find('reset').click();
+    for (const [tag, color] of [['局限，grenze, limit','#ff6666'], ['方法 method','#2ea8e5']]) {
       find('add').click();
       const row = find('rules').lastElementChild;
       const input = row.querySelector('input');
-      input.value = tag;
-      input.dispatchEvent(new preferences.Event('input'));
+      if (tag.includes('，')) {
+        // Provide the payload directly because Gecko drops it from synthetic ClipboardEvents.
+        const paste = new preferences.Event('paste',{bubbles:true,cancelable:true});
+        Object.defineProperty(paste,'clipboardData',{value:{getData: format => format === 'text/plain' ? tag : ''}});
+        input.dispatchEvent(paste);
+      } else {
+        input.value = tag;
+        input.dispatchEvent(new preferences.Event('input'));
+        input.dispatchEvent(new preferences.KeyboardEvent('keydown', {key:'Enter',isComposing:true,bubbles:true}));
+        check(input.value === tag, 'IME confirmation committed a keyword prematurely');
+        input.dispatchEvent(new preferences.KeyboardEvent('keydown', {key:'Enter',bubbles:true}));
+      }
+      check(!input.value && row.querySelectorAll('[data-keyword]').length >= 2,
+        'Keywords did not become chips: ' + JSON.stringify({tag,draft:input.value,status:find('rule-status').textContent}));
+      input.value = 'temporary';
+      input.dispatchEvent(new preferences.KeyboardEvent('keydown', {key:'Enter',bubbles:true}));
+      row.querySelector('[data-keyword="temporary"] button').click();
+      check(!row.querySelector('[data-keyword="temporary"]'), 'Single keyword removal failed');
       const swatch = row.querySelector(`input[type="radio"][value="${color}"]`);
       swatch.click();
       check(swatch.checked, 'Click did not select the palette color');
     }
     find('save').click();
     await waitFor(() => find('rule-status').textContent === service.l10n.text('saved'), 'Preferences did not save the mappings');
+    check(rules.children.length === 2 && [...rules.firstElementChild.querySelectorAll('[data-keyword]')].map(chip => chip.dataset.keyword).join(', ') === '局限, grenze, limit',
+      'Saved aliases did not reload together');
     preferences.close();
-    check(service.report.results[0].key === created.key && annotation.annotationColor === '#ff6666', 'Red did not transfer');
+    check(annotation.annotationColor === '#a28ae5', 'A hashtag inside the comment changed the color');
+    note.text += '\n#Grenze';
+    await writeNote();
+    await sync('updated');
+    check(service.report.results[0].key === created.key && annotation.annotationColor === '#ff6666', 'Trailing tag did not apply red');
     check(annotation.getTags().map(t => t.tag).sort().join() === 'Methode,grenze,method,tag', 'Expected all comment tags and existing tag');
     await applyMapping([['grenze','#5fb236'], ['method','#2ea8e5']]);
     check(service.report.results[0].key === created.key && annotation.annotationColor === '#5fb236', 'Green did not transfer in place');
@@ -102,7 +128,7 @@ async function checkDesktop() {
     check(annotation.annotationColor === '#a28ae5', 'Original color was not restored');
     check(annotation.getTags().map(t => t.tag).sort().join() === 'Methode,grenze,method,tag',
       'Removing mappings changed the comment tags');
-    note.text = 'Wissenschaftlicher Kommentar #Grenze.';
+    note.text = 'Wissenschaftlicher Kommentar #Grenze';
     await writeNote();
     await sync('updated');
     check(annotation.getTags().map(t => t.tag).sort().join() === 'Methode,grenze',

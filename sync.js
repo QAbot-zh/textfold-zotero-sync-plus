@@ -62,7 +62,7 @@ var TextFoldZoteroSync = new class {
   }
   async stop() {
     this.stopped=true; if(this.timer)clearTimeout(this.timer);
-    while(this.running)await new Promise(resolve=>setTimeout(resolve,50));
+    while(this.running || this.changingLibrary)await new Promise(resolve=>setTimeout(resolve,50));
   }
   schedule() {
     if(this.stopped)return;
@@ -73,7 +73,17 @@ var TextFoldZoteroSync = new class {
   }
   async write(name,value) {
     const path=PathUtils.join(this.dir,name);
-    await IOUtils.writeUTF8(path,JSON.stringify(value,null,2)+'\n',{tmpPath:path+'.tmp',flush:true});
+    const payload = JSON.stringify(value,null,2)+'\n';
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await IOUtils.writeUTF8(path,payload,{tmpPath:path+'.tmp',flush:true});
+        return;
+      } catch (error) {
+        // On Windows a short-lived file handle can prevent the atomic replace.
+        if (platform !== 'WINNT' || error.name !== 'NotAllowedError' || attempt >= 3) throw error;
+        await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
+      }
+    }
   }
   async persist(){await this.write('state.json',this.state);}
   hash(text){return Zotero.Utilities.Internal.md5(String(text));}
@@ -94,6 +104,18 @@ var TextFoldZoteroSync = new class {
     if(z.library==='users/0'||z.library==='users/'+Zotero.Users.getCurrentUserID())return Zotero.Libraries.userLibraryID;
     const group=/^groups\/(\d+)$/.exec(z.library||'');return group?Zotero.Groups.getLibraryIDFromGroupID(Number(group[1])):null;
   }
+  async linksByPaper() {
+    const records = await this.read(PathUtils.join(this.libraryRoot, 'zotero.json'), {});
+    const links = new Map();
+    for (const [key, record] of Object.entries(records)) {
+      const match = /^((?:users|groups)\/\d+)\/([A-Z0-9]{8})$/.exec(key);
+      if (!match || !record?.paper) continue;
+      const references = links.get(record.paper) || [];
+      references.push({library: match[1], item: match[2]});
+      links.set(record.paper, references);
+    }
+    return links;
+  }
   async attachment(parent,paperDir) {
     const source=PathUtils.join(paperDir,'source.pdf');
     if(!await IOUtils.exists(source))return {reason:this.l10n.text('noLocalPdf')};
@@ -105,30 +127,45 @@ var TextFoldZoteroSync = new class {
     }
     return matches.length===1?{item:matches[0],hash}:{reason:matches.length?this.l10n.text('multiplePdfs'):this.l10n.text('unmatchedPdf')};
   }
-  async document(id) {
-    if(this.docs.has(id))return this.docs.get(id);
+  async document(id, lang = 'en') {
+    const key = id + ':' + lang;
+    if(this.docs.has(key))return this.docs.get(key);
     try {
       const file=PathUtils.join(this.libraryRoot,'server.json');const server=await this.read(file);
       const u=new URL(server.url);if(u.protocol!=='http:'||u.hostname!=='127.0.0.1'||u.username||u.password)throw new Error(this.l10n.text('localAddress'));
-      const response=await Zotero.HTTP.request('GET',u.origin+'/api/doc/'+encodeURIComponent(id)+'?lang=en',{timeout:3000});
-      const doc=JSON.parse(response.responseText);this.docs.set(id,doc);return doc;
+      const response=await Zotero.HTTP.request('GET',u.origin+'/api/doc/'+encodeURIComponent(id)+'?lang='+encodeURIComponent(lang),{timeout:3000});
+      const doc=JSON.parse(response.responseText);this.docs.set(key,doc);return doc;
     }catch{return null;}
   }
-  async quotations(id,note) {
+  async quotations(id,note,previousText) {
     if(note.anchor?.on==='paper'||note.anchor?.lost)return [];
-    const quotes=[]; if(note.anchor?.quote?.exact)quotes.push({text:note.anchor.quote.exact});
+    const exact = note.anchor?.quote;
+    let sentence = '';
     if(note.anchor?.unit) {
       const d=await this.document(id); const unit=d?.sections?.flatMap(s=>s.units||[]).find(u=>u.id===note.anchor.unit);
       if(unit) {
         const sents=note.anchor.sents;
         if(sents?.length&&Array.isArray(unit.sentences)){
-          const text=sents.map(i=>unit.sentences[i]).filter(Boolean).join(' ');
-          if(text)quotes.push({text});
+          sentence=sents.map(i=>unit.sentences[i]).filter(Boolean).join(' ');
         }
-        if(unit.full)quotes.push({text:unit.full});
+        if (!exact?.exact && !sentence) sentence = unit.full || '';
       }
     }
-    return quotes.filter((q,i)=>this.core.normalized(q.text).length>=18&&quotes.findIndex(x=>this.core.normalized(x.text)===this.core.normalized(q.text))===i);
+    if (exact?.exact) {
+      const quotes = [{text:exact.exact, prefix:exact.prefix, suffix:exact.suffix, sentence:sentence || previousText}];
+      // Sentence alignment across languages is reliable only for whole sentences.
+      const {lang, sents} = note.anchor;
+      if (sentence && lang && lang !== 'en' && sents?.length) {
+        const translated = await this.document(id, lang);
+        const unit = translated?.sections?.flatMap(s => s.units || []).find(u => u.id === note.anchor.unit);
+        const sentences = sents.map(i => unit?.sentences?.[i]);
+        if (sentences.every(Boolean) && this.core.normalized(sentences.join(' ')) === this.core.normalized(exact.exact)) {
+          quotes.push({text:sentence});
+        }
+      }
+      return quotes;
+    }
+    return this.core.normalized(sentence).length >= 18 ? [{text:sentence}] : [];
   }
   unwrap(x){return x?.wrappedJSObject||x;}
   async locate(attachment,quotations) {
@@ -149,10 +186,9 @@ var TextFoldZoteroSync = new class {
         pages.push({chars,index:this.core.pageIndex(chars)});
       }
       for(const quote of quotations) {
-        const matches=[];
-        for(let i=0;i<pages.length;i++)for(const span of this.core.matches(pages[i].index,quote.text))matches.push({page:i,...span});
-        if(matches.length!==1)continue;
-        const m=matches[0],range=this.core.selection(pages[m.page].chars,m.start,m.end,m.page);
+        const m=this.core.selectedSpan(pages,quote);
+        if(!m)continue;
+        const range=this.core.selection(pages[m.page].chars,m.start,m.end,m.page);
         const json=this.unwrap(reader._iframeWindow)?.JSON||this.unwrap(view._iframeWindow)?.JSON;
         const native=value=>json?json.parse(JSON.stringify(value)):value;
         const box=view._pdfPages[m.page].viewBox;
@@ -171,9 +207,9 @@ var TextFoldZoteroSync = new class {
   async transfer(paper,meta,note,parent,att,options={}) {
     const uri=this.core.uri(paper,note.id),entry=this.state.entries[uri];
     const coding=this.core.noteCoding(note,this.config.codeColors);
+    coding.color ||= this.config.defaultColor || this.core.colors.purple;
     const source=this.hash(this.core.sourceSignature(note, entry?.kind==='annotation', coding));
     const addedTags=new Set(entry?.addedTags||[]);
-    let baseColor=entry?.baseColor;
     if(entry&&(entry.libraryID!==parent.libraryID||entry.parent!==parent.key))return {result:'conflict',reason:this.l10n.text('sourceChanged'),uri};
     const key=entry?.key||this.key(uri+'|'+parent.libraryKey);
     let item=Zotero.Items.getByLibraryAndKey(parent.libraryID,key)||null;
@@ -182,28 +218,31 @@ var TextFoldZoteroSync = new class {
     if(entry?.blocked)return {result:'conflict',reason:this.l10n.text('edited'),uri};
     if(item?.isAnnotation()&&(!att.item||att.item.key!==item.parentKey))return {result:'conflict',reason:this.l10n.text('pdfChanged'),uri};
     const current=item?this.hash(this.itemState(item)):null;
-    let decision=this.core.decision(entry,item,current,source);
-    if(decision==='conflict'||decision==='deleted'||decision==='unchanged')return {result:decision,uri};
+    const anchor=this.hash(this.core.stable(note.anchor||{}));
+    const refine = item?.isAnnotation() && entry.anchor === anchor && !entry.preciseRange &&
+      note.anchor?.quote?.exact && this.core.normalized(item.annotationText) !== this.core.normalized(note.anchor.quote.exact);
+    const decision=this.core.decision(entry,item,current,source);
+    if(decision==='conflict'||decision==='deleted')return {result:decision,uri};
+    if(decision==='unchanged' && !(refine && options.manual))return {result:decision,uri};
     if(item&&!entry)return {result:'conflict',reason:this.l10n.text('noSnapshot'),uri};
     if(options.dryRun)return {result:decision,uri,target:entry?.kind||'auto'};
     const old=item?item.toJSON():null;
-    if(item){options.journal?.snapshot(item);await this.write('last-before-change.json',{time:new Date().toISOString(),uri,item:old});}
     let geometry=null,reason=att.reason||'';
-    const anchor=this.hash(this.core.stable(note.anchor||{}));
-    if(!item||item.isAnnotation()&&entry?.anchor!==anchor) {
-      const quotes=await this.quotations(paper,note);
+    if(!item||item.isAnnotation()&&(entry?.anchor!==anchor || refine)) {
+      const quotes=await this.quotations(paper,note,refine ? item.annotationText : '');
       if(att.item&&quotes.length)try{geometry=await this.locate(att.item,quotes);}catch(e){reason=this.l10n.text('positionError', e.message);}
-      if(item?.isAnnotation()&&!geometry)return {result:'conflict',reason:this.l10n.text('newPassageMissing'),uri};
-      if(!geometry&&!reason)reason=note.anchor?.on==='paper'?this.l10n.text('wholeDocument'):this.l10n.text('noPassage');
+      if (decision === 'unchanged' && !geometry) return {result:'unchanged',uri};
+      if(item?.isAnnotation()&&!geometry&&!refine)return {result:'conflict',reason:this.l10n.text('newPassageMissing'),uri};
+      if(!item&&!geometry&&!reason)reason=note.anchor?.on==='paper'?this.l10n.text('wholeDocument'):this.l10n.text('noPassage');
     }
+    if(item){options.journal?.snapshot(item);await this.write('last-before-change.json',{time:new Date().toISOString(),uri,item:old});}
     if(item&&this.hash(this.itemState(item))!==current)return {result:'conflict',reason:this.l10n.text('editedDuringTransfer'),uri};
     if(item?.isAnnotation()||geometry) {
-      const json=item?Zotero.Annotations.toJSONSync(item):{...geometry,key,type:'highlight',color:'#a28ae5'};
+      const json=item?Zotero.Annotations.toJSONSync(item):{...geometry,key,type:'highlight'};
       if(item&&geometry)for(const field of ['text','position','pageLabel','sortIndex'])json[field]=geometry[field];
       json.key=key;
       json.comment=this.core.annotationComment(note);
-      if (coding.color && !baseColor) baseColor=json.color;
-      if (baseColor) json.color=coding.color || baseColor;
+      json.color=coding.color;
       json.tags=(json.tags||[]).filter(tag=>tag.name!=='TextFold' && (!addedTags.has(tag.name) || coding.tags.includes(tag.name)));
       for (const name of coding.tags) {
         if (!json.tags.some(tag=>tag.name===name)) {json.tags.push({name});addedTags.add(name);}
@@ -219,7 +258,7 @@ var TextFoldZoteroSync = new class {
     }
     if(!old)options.journal?.recordCreatedItem(item);
     const isAnnotation=item.isAnnotation();
-    this.state.entries[uri]={key:item.key,libraryID:item.libraryID,parent:parent.key,attachment:isAnnotation?item.parentItem.key:null,kind:isAnnotation?'annotation':'note',source:entry?source:this.hash(this.core.sourceSignature(note,isAnnotation,coding)),addedTags:[...addedTags].filter(tag=>coding.tags.includes(tag)),baseColor:coding.color&&isAnnotation?baseColor:undefined,anchor,target:this.hash(this.itemState(item)),reason:entry?.reason||reason,time:new Date().toISOString()};
+    this.state.entries[uri]={key:item.key,libraryID:item.libraryID,parent:parent.key,attachment:isAnnotation?item.parentItem.key:null,kind:isAnnotation?'annotation':'note',source:entry?source:this.hash(this.core.sourceSignature(note,isAnnotation,coding)),addedTags:[...addedTags].filter(tag=>coding.tags.includes(tag)),preciseRange:isAnnotation && (!refine || !!geometry),anchor,target:this.hash(this.itemState(item)),reason:entry?.reason||reason,time:new Date().toISOString()};
     await this.persist();
     return {result:old?'updated':'created',uri,key:item.key,id:item.id,kind:this.state.entries[uri].kind,pageIndex:item.isAnnotation()?JSON.parse(item.annotationPosition).pageIndex:null,reason};
   }
@@ -233,15 +272,26 @@ var TextFoldZoteroSync = new class {
         if (!options.dryRun) await this.write('status.json', report);
         return report;
       }
+      let links = new Map();
+      try {
+        links = await this.linksByPaper();
+      } catch (error) {
+        report.errors.push({paper:'zotero.json', error:String(error.message || error)});
+      }
       for(const dir of await IOUtils.getChildren(this.papers)) {
         if(this.stopped)break;
         const stat=await IOUtils.stat(dir);if(stat.type!=='directory')continue;
         const paper=PathUtils.filename(dir);if(!/^[\w.-]{1,120}$/.test(paper))continue;
         const notesPath=PathUtils.join(dir,'notes.json');if(!await IOUtils.exists(notesPath))continue;
         try {
-          const ns=await IOUtils.stat(notesPath),signature=ns.lastModified+':'+ns.size;
+          const meta = await this.read(PathUtils.join(dir, 'meta.json'));
+          const references = links.get(paper) || [];
+          if (!meta.zotero && references.length > 1) throw new Error(this.l10n.text('ambiguousSource'));
+          const reference = meta.zotero || references[0];
+          if (!reference) continue;
+          const ns = await IOUtils.stat(notesPath);
+          const signature = [ns.lastModified, ns.size, reference.library, reference.item].join(':');
           if(!options.manual&&!options.dryRun&&this.files.get(paper)===signature)continue;
-          const meta=await this.read(PathUtils.join(dir,'meta.json'));if(!meta.zotero)continue;
           const data=await this.read(notesPath);
           if(!['textfold/notes','paperfold/notes','dynamic-reader/notes'].includes(data.format)||data.version!==1||data.paper.id!==paper||!Array.isArray(data.notes))throw new Error(this.l10n.text('invalidNotes'));
           if(!data.notes.length){
@@ -249,8 +299,9 @@ var TextFoldZoteroSync = new class {
             if(!options.dryRun){this.files.set(paper,signature);for(const uri of Object.keys(this.state.issues))if(uri.startsWith(prefix))delete this.state.issues[uri];}
             continue;
           }
-          const libraryID=this.library(meta.zotero);if(!libraryID)throw new Error(this.l10n.text('unmappedLibrary'));
-          const parent=Zotero.Items.getByLibraryAndKey(libraryID,meta.zotero.item);
+          const libraryID=this.library(reference);
+          if(!libraryID)throw new Error(this.l10n.text('unmappedLibrary'));
+          const parent=Zotero.Items.getByLibraryAndKey(libraryID,reference.item);
           if(!parent||!parent.isRegularItem())throw new Error(this.l10n.text('missingSource'));
           if(parent.deleted)throw new Error(this.l10n.text('trashedSource'));
           if(!Zotero.Libraries.get(libraryID).editable)throw new Error(this.l10n.text('readOnly'));
@@ -281,12 +332,14 @@ var TextFoldZoteroSync = new class {
       return report;
     }finally{this.running=false;}
   }
-  async saveCodeColors(rows) {
+  async saveCodeColors(rows, defaultColor = this.config.defaultColor || this.core.colors.purple) {
     const codeColors = this.core.validateCodeColors(rows);
+    if (!Object.values(this.core.colors).includes(defaultColor)) throw new Error(this.l10n.text('invalidColor'));
     if (this.running || this.changingLibrary) throw new Error(this.l10n.text('waitTransfer'));
     this.changingLibrary = true;
     try {
-      const config = {...this.config, codeColors};
+      const codeColorGroups = rows.map(([keywords]) => this.core.ruleKeywords(keywords));
+      const config = {...this.config, codeColors, codeColorGroups, defaultColor};
       await this.write('config.json', config);
       this.config = config;
       this.files.clear();
@@ -317,7 +370,11 @@ var TextFoldZoteroSync = new class {
     const popup=doc.createXULElement('menupopup');
     for (const [label, callback] of [
       [this.l10n.text('settings'), () => this.openPreferences()],
-      [this.l10n.text('transferNow'), async () => { const win = this.openPreferences(); await this.sync({manual:true}); win.document.getElementById('tfz-preferences')?.dispatchEvent(new win.Event('showing')); }],
+      [this.l10n.text('transferNow'), async () => {
+        const win = await this.openPreferences();
+        await this.sync({manual:true});
+        win?.document?.getElementById('tfz-preferences')?.dispatchEvent(new win.Event('showing'));
+      }],
     ]) {
       const item=doc.createXULElement('menuitem');
       item.setAttribute('label',label);

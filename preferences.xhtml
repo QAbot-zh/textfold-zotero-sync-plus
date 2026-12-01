@@ -1,8 +1,13 @@
 <vbox id="tfz-preferences">
-  <html:section class="tfz-section" aria-labelledby="tfz-codes-title">
-    <html:h2 id="tfz-codes-title" data-tfz-text="colorsTitle"></html:h2>
+  <html:section class="tfz-section" id="tfz-color-panel" aria-labelledby="tfz-codes-title">
+    <html:div class="tfz-color-header">
+      <html:h2 id="tfz-codes-title" data-tfz-text="colorsTitle"></html:h2>
+      <html:div id="tfz-default-palette">
+        <html:span data-tfz-text="defaultColor"></html:span>
+      </html:div>
+    </html:div>
     <html:p class="tfz-muted" data-tfz-text="colorsHelp"></html:p>
-    <html:div id="tfz-rules"></html:div>
+    <html:div id="tfz-rules" role="region" aria-labelledby="tfz-codes-title"></html:div>
     <html:p id="tfz-empty" class="tfz-muted" data-tfz-text="noColors"></html:p>
     <html:div class="tfz-actions">
       <html:button type="button" id="tfz-add" data-tfz-text="addRule"></html:button>

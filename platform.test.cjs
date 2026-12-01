@@ -48,15 +48,15 @@ function createHost(platform, {env = {}, config, available = [], locale = 'en-US
       return files.get(name);
     },
     writeUTF8: async (name, value) => {files.set(name, value);},
-    exists: async name => available.includes(name),
+    exists: async name => available.includes(name) || files.has(name),
     stat: async name => ({type: available.includes(name) ? 'directory' : 'regular'}),
     getChildren: async name => {
       assert(available.includes(name));
-      return [];
+      return available.filter(child => paths.dirname(child) === name);
     },
   };
   const context = vm.createContext({
-    Zotero, IOUtils, PathUtils:{join:paths.join,profileDir:profile}, Services, TextDecoder, URL, Ci:{},
+    Zotero, IOUtils, PathUtils:{join:paths.join,filename:paths.basename,profileDir:profile}, Services, TextDecoder, URL, Ci:{},
     ChromeUtils:{importESModule: path => path.endsWith('Timer.sys.mjs')
       ? {setTimeout: () => 1, clearTimeout: () => {}}
       : {FilePicker}},
@@ -133,10 +133,34 @@ for (const [platform, {paths, root}] of Object.entries(platforms)) {
     assert.equal(saved.position.pageIndex, 7);
     assert.equal((await transfer()).result, 'unchanged');
 
+    // A legacy wide highlight is narrowed in place, including one with no comment.
+    note.kind = 'highlight';
+    note.text = '';
+    note.anchor = {quote:{exact:'PDF'}};
+    service.state.entries[uri].anchor = hash(service.core.stable(note.anchor));
+    delete service.state.entries[uri].preciseRange;
+    service.quotations = async (_paper, _note, previous) => {
+      assert.equal(previous, 'Original passage');
+      return [{text:'PDF'}];
+    };
+    service.locate = async () => ({...geometry, text:'PDF'});
+    service.config.defaultColor = '#ffd400';
+    assert.equal((await transfer()).result, 'updated');
+    assert.equal(saved.key, created.key);
+    assert.equal(saved.comment, '');
+    assert.equal(saved.text, 'PDF');
+    assert.equal(saved.color, '#ffd400');
+    service.config.codeColors = {note:'#f19837'};
+    note.text = 'A comment #note';
+    assert.equal((await transfer()).result, 'updated');
+    assert.equal(saved.comment, 'A comment');
+    assert.equal(saved.color, '#f19837');
+    assert.ok(saved.tags.some(tag => tag.name === 'note'));
+    assert.equal((await transfer()).result, 'unchanged');
     item.annotationComment = 'In Zotero bearbeitet';
     assert.equal((await transfer()).result, 'conflict');
     assert.equal(item.annotationComment, 'In Zotero bearbeitet');
-    assert.equal(writes, 2);
+    assert.equal(writes, 4);
   });
 }
 
@@ -156,6 +180,22 @@ test('Windows without LOCALAPPDATA can configure a folder from the menu', async 
   assert.equal((await service.sync()).status, 'ok');
 });
 
+test('a translated word uses its aligned sentence only as context', async () => {
+  const service = await createHost('WINNT').start();
+  const english = 'These sections describe DDPMs in detail.';
+  const chinese = '以下各节将更详细地介绍DDPM。';
+  service.document = async (_id, lang = 'en') => ({
+    sections:[{units:[{id:'u', sentences:[lang === 'en' ? english : chinese]}]}],
+  });
+  const anchor = {lang:'zh', unit:'u', sents:[0], quote:{exact:'DDPM'}};
+  const word = await service.quotations('paper', {anchor});
+  assert.equal(word.length, 1);
+  assert.equal(word[0].text, 'DDPM');
+  assert.equal(word[0].sentence, english);
+  const full = await service.quotations('paper', {anchor:{...anchor, quote:{exact:chinese}}});
+  assert.equal(full[1].text, english);
+});
+
 test('a stored folder overrides the environment, resetting restores TEXTFOLD_DATA', async () => {
   const host = createHost('WINNT', {
     config: {enabled: true, interval: 5000, libraryRoot: 'D:\\Selected'},
@@ -168,6 +208,46 @@ test('a stored folder overrides the environment, resetting restores TEXTFOLD_DAT
   assert.equal(service.libraryRoot, 'E:\\Environment');
   assert.equal(service.files.size, 0);
   assert.equal(service.config.enabled, true);
+});
+
+test('sync resolves an online paper from the library index and detects ambiguous links', async () => {
+  const root = platforms.WINNT.root;
+  const papers = path.win32.join(root, 'papers');
+  const dir = path.win32.join(papers, '2303.04137');
+  const host = createHost('WINNT', {env:{TEXTFOLD_DATA:root}, available:[papers, dir]});
+  const index = host.paths.join(root, 'zotero.json');
+  const metadata = host.paths.join(dir, 'meta.json');
+  const record = {paper:'2303.04137'};
+  host.files.set(metadata, JSON.stringify({id:record.paper}));
+  host.files.set(host.paths.join(dir, 'notes.json'), JSON.stringify({
+    format:'textfold/notes', version:1, paper:{id:record.paper}, notes:[{id:'n-one', text:'Example'}],
+  }));
+  host.zotero.Libraries = {userLibraryID:1, get:() => ({editable:true})};
+  host.zotero.Users = {getCurrentUserID:() => 7};
+  host.zotero.Groups = {getLibraryIDFromGroupID:() => 2};
+  host.zotero.Items = {getByLibraryAndKey:(libraryID, key) => ({libraryID, key, isRegularItem:() => true})};
+  const service = await host.start();
+  const targets = [];
+  service.transfer = async (paper, meta, note, parent) => {
+    targets.push([parent.libraryID, parent.key, note.id]);
+    return {result:'created', uri:service.core.uri(paper, note.id)};
+  };
+  const userLink = {'users/0/LTG2KX5Z':record};
+  assert.equal((await service.sync()).results.length, 0);
+  host.files.set(index, JSON.stringify(userLink));
+  assert.equal((await service.sync({manual:true})).results.length, 1);
+  assert.deepEqual(targets, [[1, 'LTG2KX5Z', 'n-one']]);
+  assert.equal((await service.sync()).results.length, 0);
+  const groupLink = {'groups/123/ABCDE234':record};
+  host.files.set(index, JSON.stringify({...userLink, ...groupLink}));
+  assert.equal((await service.sync()).status, 'attention');
+  assert.equal(targets.length, 1);
+  host.files.set(index, JSON.stringify(groupLink));
+  assert.equal((await service.sync()).results.length, 1);
+  assert.deepEqual(targets[1], [2, 'ABCDE234', 'n-one']);
+  host.files.set(metadata, JSON.stringify({zotero:{library:'users/0', item:'LTG2KX5Z'}}));
+  assert.equal((await service.sync()).results.length, 1);
+  assert.deepEqual(targets[2], targets[0]);
 });
 
 for (const [locale, action, header] of [
