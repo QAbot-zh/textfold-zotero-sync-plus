@@ -12,7 +12,7 @@ TextFold to Zotero Plus 将 [TextFold](https://github.com/chenxiachan/textfold) 
 | --- | --- |
 | 界面本地化 | 支持简体中文、英文和德文，跟随 Zotero 界面语言，其他语言使用英文。 |
 | 补全 Zotero 关联 | 识别记录在 TextFold 书库总表里的关联。例如通过 Zotero 打开过的在线论文，即使文章自己的元数据缺少关联字段，也能同步。目标不唯一时会提示。 |
-| 导入到指定分类 | 将直接从 arXiv 或本地文件打开的多篇文章加入 Zotero 子分类，也可以把单篇文章关联到 Zotero 已有条目。分类树支持展开和搜索。 |
+| 导入 TextFold 中非 Zotero 来源的文章 | 支持将从 arXiv、网页链接或本地文件等来源加入 TextFold 的文章批量导入 Zotero 指定分类。分类可按层级浏览或搜索。如果 Zotero 已收录该文章，也可以直接关联已有条目。 |
 | 精确同步 PDF 选区 | 结合上下文定位短词，避免把选中的术语自动扩大成整句。无法可靠对应到 PDF 的局部选区在首次导入时会保存为子笔记，例如无法对应到原文词汇的翻译片段。 |
 | 多语言标签配色 | 一条颜色规则可包含多个关键词，以可删除的标签块展示。可设置默认高亮色，笔记末尾的标签决定规则色。 |
 | 同步反馈 | 设置页显示本次处理的笔记数量和需要查看的冲突。 |
@@ -33,7 +33,7 @@ Plus 使用独立的插件 ID，沿用 Zotero 配置目录下的 `textfold-zoter
 2. 在 Zotero 点击「工具 → TextFold → Zotero → 立即同步」。在 PDF 阅读器中查看高亮，或在文献库展开条目查看子笔记。
 3. 希望后台同步时，在设置页中开启「自动同步」。
 
-## 导入直接在 TextFold 打开的文章
+## 导入 TextFold 中非 Zotero 来源的文章
 
 1. 打开「设置与状态… → 未关联的 TextFold 文章」，点击「查看待导入文章」，勾选所需文章。
 2. 打开「目标分类」，按层级展开或搜索分类名。选中后可核对完整路径。如果已在 Zotero 左侧选了可写的分类，插件会建议该分类。
@@ -70,7 +70,7 @@ python build.py
 node --test core.test.cjs platform.test.cjs
 ```
 
-XPI 输出到 `dist/`。GitHub Actions 还会在 Windows 下用独立的 Zotero 配置运行集成测试。
+XPI 输出到 `dist/`。GitHub Actions 会构建 XPI 用于验证，并在 Windows 下用独立的 Zotero 配置运行集成测试。发布 GitHub Release 时，目前需要在本地构建，然后手动把 XPI 上传为附件。
 
 ## 致谢与许可证
 

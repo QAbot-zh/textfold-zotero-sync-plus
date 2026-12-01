@@ -12,7 +12,7 @@ This independently maintained derivative is based on [TextFold to Zotero v1.1.0 
 | --- | --- |
 | Localized interface | Use the add-on in Simplified Chinese, English, or German. It follows Zotero's interface language and falls back to English for other languages. |
 | More reliable Zotero links | Transfer notes for papers linked in TextFold's library index, including online papers whose individual metadata does not contain the Zotero item. Ambiguous links are reported. |
-| Import into a collection | Bring in notes for papers opened directly from arXiv or a local file. Batch-select papers, browse or search nested collections, or link one paper to an existing Zotero reference. |
+| Import TextFold papers from outside Zotero | Import papers added to TextFold from arXiv, web links, or local files into a Zotero collection in batches. Browse or search nested collections, or link a paper to its existing Zotero item. |
 | More precise PDF highlights | Locate short terms using their source context. A partial selection that cannot be reliably matched in the PDF is saved as a child note on first import. This includes translations whose wording cannot be matched to the original. |
 | Tag colors | Group keywords in different languages under one color, edit them as removable chips, and choose the default highlight color. Tags at the end of the note determine its color. |
 | Import status | See how many notes were processed and inspect conflicts in the settings pane. |
@@ -33,7 +33,7 @@ Plus uses its own add-on ID and keeps the existing transfer data under `textfold
 2. In Zotero, click **Tools → TextFold → Zotero → Transfer now**. Check the PDF reader or expand the reference to see its child notes.
 3. To sync in the background, enable **Transfer automatically** in the add-on settings.
 
-## Import a paper opened directly in TextFold
+## Import TextFold papers from outside Zotero
 
 1. Go to **Settings and status → Unlinked TextFold papers → Find papers**. Select the papers to import.
 2. Open **Target collection**. Expand the tree or search by name. The selected path stays visible so you can confirm the location. If a writable collection was already selected in Zotero, Plus suggests it.
@@ -70,7 +70,7 @@ python build.py
 node --test core.test.cjs platform.test.cjs
 ```
 
-The XPI is written to `dist/`. The GitHub Actions workflow also runs a Windows Zotero integration test in a disposable profile.
+The XPI is written to `dist/`. GitHub Actions builds the XPI for verification and runs a Windows Zotero integration test in a disposable profile. To publish a GitHub Release, build the XPI locally and attach it to the release manually.
 
 ## Credits and license
 
