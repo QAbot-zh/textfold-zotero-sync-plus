@@ -164,6 +164,7 @@ async function checkDesktop() {
     await writeNote();
     await sync('updated');
     check(service.report.results[0].key === created.key && annotation.annotationColor === '#ff6666', 'Trailing tag did not apply red');
+    check(annotation.annotationComment.endsWith('#Grenze'), 'Trailing tag missing from annotation comment');
     check(annotation.getTags().map(t => t.tag).sort().join() === 'Methode,grenze,method,tag', 'Expected all comment tags and existing tag');
     await applyMapping([['grenze','#5fb236'], ['method','#2ea8e5']]);
     check(service.report.results[0].key === created.key && annotation.annotationColor === '#5fb236', 'Green did not transfer in place');

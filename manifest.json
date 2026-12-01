@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "TextFold → Zotero Plus",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "description": "Bring TextFold highlights, comments, and questions into Zotero as PDF annotations or child notes.",
   "author": "Jakende (original), QAbot-zh (Plus)",
   "homepage_url": "https://github.com/QAbot-zh/textfold-zotero-sync-plus",

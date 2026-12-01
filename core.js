@@ -16,9 +16,6 @@ var TextFoldSyncCore = (() => {
   const tagName = value => value.replace(/^#/, '').normalize('NFC').toLowerCase();
   const ruleKeywords = value => value.split(/[\s,，、;；]+/u).filter(Boolean).map(tagName);
   const trailingTags = /(?:^|\s+)(#[\p{L}\p{N}_/-]{1,120}(?:[^\S\r\n]+#[\p{L}\p{N}_/-]{1,120})*)\s*$/u;
-  function displayComment(text) {
-    return text.replace(trailingTags, '');
-  }
   function validatedRuleKeywords(value) {
     const names = ruleKeywords(value);
     if (!names.length || !names.every(name => tagPattern.test(name))) throw new Error(format('invalidTag'));
@@ -67,12 +64,10 @@ var TextFoldSyncCore = (() => {
   function sourceSignature(note, isAnnotation = false, coding = {tags:[]}) {
     const source = {kind: note.kind, text: note.text || '', anchor: note.anchor || {},
       thread: (note.thread || (note.ask ? [note.ask] : [])).map(t => ({q:t.q||'',a:t.a||'',error:t.error||'',cites:t.cites||[]}))};
-    // Refresh existing PDF comments after the format change without rewriting child notes.
+    // Refresh older PDF comments from which Plus removed trailing hashtags.
     if (isAnnotation) {
-      source.annotationFormat = 4;
+      source.annotationFormat = trailingTags.test(source.text) ? 5 : 4;
       source.color = coding.color || colors.purple;
-    } else if (note.text && displayComment(note.text) !== note.text) {
-      source.commentFormat = 2;
     }
     if (coding.tags.length) source.coding = isAnnotation ? coding : coding.tags;
     return stable(source);
@@ -80,8 +75,7 @@ var TextFoldSyncCore = (() => {
   const uri = (paper, note) => 'textfold://open?paper=' + encodeURIComponent(paper) + '&n=' + encodeURIComponent(note);
   function annotationComment(note) {
     const lines = [];
-    const comment = displayComment(note.text || '');
-    if (comment) lines.push(comment);
+    if (note.text) lines.push(note.text);
     for (const t of note.thread || (note.ask ? [note.ask] : [])) {
       if (t.q) lines.push(format('question', t.q));
       if (t.a) lines.push(format('answer', t.a));

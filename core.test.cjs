@@ -49,12 +49,15 @@ assert.deepEqual(c.noteCoding({text:'Windows comment\r\nSee (#Method), #Tag.\r\n
 assert.deepEqual(c.noteCoding({text:'#tag'}),{tags:['tag'],color:null});
 assert.deepEqual(c.noteCoding({text:'https://example.com?q=#method [ref](#method) \\#method `#method`'}),{tags:[],color:null});
 assert.equal(c.annotationComment({text:'Mein Kommentar'}), 'Mein Kommentar');
-assert.equal(c.annotationComment({text:'去噪扩散概率模型 #note'}), '去噪扩散概率模型');
-assert.equal(c.annotationComment({text:'#note #方法'}), '');
-assert.equal(c.annotationComment({text:'See #method in the text.\n\n#note #方法\n'}), 'See #method in the text.');
+assert.equal(c.annotationComment({text:'去噪扩散概率模型 #note'}), '去噪扩散概率模型 #note');
+assert.equal(c.annotationComment({text:'#note #方法'}), '#note #方法');
+assert.equal(c.annotationComment({text:'See #method in the text.\n\n#note #方法\n'}), 'See #method in the text.\n\n#note #方法\n');
 assert.equal(c.annotationComment({text:'Keep \x60#literal\x60 and https://example.org/#note'}), 'Keep \x60#literal\x60 and https://example.org/#note');
 assert.deepEqual(c.noteCoding({text:'去噪扩散概率模型 #note'}).tags, ['note']);
-assert.ok(!c.noteHTML('paper', {id:'n1',text:'comment #note'}).includes('#note'));
+const taggedNote = {id:'n1', text:'comment #note'};
+assert.ok(c.noteHTML('paper', taggedNote).includes('comment #note'));
+assert.equal(JSON.parse(c.sourceSignature(taggedNote, true)).annotationFormat, 5);
+assert.equal(Object.hasOwn(JSON.parse(c.sourceSignature(taggedNote)), 'commentFormat'), false);
 
 const asPage = text => {
   const chars = Array.from(text, c => ({c}));

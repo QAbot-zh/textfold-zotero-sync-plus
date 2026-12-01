@@ -153,14 +153,25 @@ for (const [platform, {paths, root}] of Object.entries(platforms)) {
     service.config.codeColors = {note:'#f19837'};
     note.text = 'A comment #note';
     assert.equal((await transfer()).result, 'updated');
-    assert.equal(saved.comment, 'A comment');
+    assert.equal(saved.comment, 'A comment #note');
     assert.equal(saved.color, '#f19837');
     assert.ok(saved.tags.some(tag => tag.name === 'note'));
+    assert.equal((await transfer()).result, 'unchanged');
+    // A 1.2.6 annotation has the tag but a stripped comment.
+    item.annotationComment = 'A comment';
+    saved.comment = 'A comment';
+    const legacySource = JSON.parse(service.core.sourceSignature(note, true, {tags:['note'],color:'#f19837'}));
+    legacySource.annotationFormat = 4;
+    service.state.entries[uri].source = hash(service.core.stable(legacySource));
+    service.state.entries[uri].target = hash(service.itemState(item));
+    assert.equal((await transfer()).result, 'updated');
+    assert.equal(saved.key, created.key);
+    assert.equal(saved.comment, 'A comment #note');
     assert.equal((await transfer()).result, 'unchanged');
     item.annotationComment = 'In Zotero bearbeitet';
     assert.equal((await transfer()).result, 'conflict');
     assert.equal(item.annotationComment, 'In Zotero bearbeitet');
-    assert.equal(writes, 4);
+    assert.equal(writes, 5);
   });
 }
 
