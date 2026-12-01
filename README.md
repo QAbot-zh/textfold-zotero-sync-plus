@@ -1,109 +1,79 @@
-# TextFold to Zotero
+# TextFold to Zotero Plus
 
-[![Release 1.1.0](docs/assets/badges/release.svg)](https://github.com/Jakende/textfold-zotero-sync/releases/tag/v1.1.0) [![Zotero 10.0.x](docs/assets/badges/zotero.svg)](https://www.zotero.org/download/) [![TextFold 0.10.57](docs/assets/badges/textfold.svg)](https://github.com/chenxiachan/textfold/releases/tag/v0.10.57) [![macOS and Windows](docs/assets/badges/platforms.svg)](#compatibility)
+English · [简体中文](README.zh-CN.md)
 
-A Zotero desktop add-on that brings highlights, comments, and questions from TextFold back to the source in your Zotero library. Hashtags in TextFold comments become searchable Zotero tags. Optional color rules set the color of PDF annotations. The standard TextFold app works with this add-on. When the add-on can locate a passage in the matching PDF, it saves a native Zotero highlight with your comment. Whole-document questions and passages without a reliable match become notes attached to the literature item.
+TextFold to Zotero Plus transfers your highlights, comments, and questions from [TextFold](https://github.com/chenxiachan/textfold) to [Zotero](https://www.zotero.org/). It creates a native PDF highlight when it can locate the selected text with confidence. Otherwise, it saves a child note under the Zotero reference.
 
-[Download the stable release](https://github.com/Jakende/textfold-zotero-sync/releases/latest) · [All releases](https://github.com/Jakende/textfold-zotero-sync/releases) · [Report an issue](https://github.com/Jakende/textfold-zotero-sync/issues/new)
+This independently maintained derivative is based on [TextFold to Zotero v1.1.0 by Jakende](https://github.com/Jakende/textfold-zotero-sync/releases/tag/v1.1.0) and preserves the upstream Git history.
 
-This is an independent community add-on maintained by [Jakende](https://github.com/Jakende).
+## What Plus adds
 
-## How it works
+| Feature | What you can do |
+| --- | --- |
+| Localized interface | Use the add-on in Simplified Chinese, English, or German. It follows Zotero's interface language and falls back to English for other languages. |
+| More reliable Zotero links | Transfer notes for papers linked in TextFold's library index, including online papers whose individual metadata does not contain the Zotero item. Ambiguous links are reported. |
+| Import into a collection | Bring in notes for papers opened directly from arXiv or a local file. Batch-select papers, browse or search nested collections, or link one paper to an existing Zotero reference. |
+| More precise PDF highlights | Locate short terms using their source context. A partial selection that cannot be reliably matched in the PDF is saved as a child note on first import. This includes translations whose wording cannot be matched to the original. |
+| Tag colors | Group keywords in different languages under one color, edit them as removable chips, and choose the default highlight color. Tags at the end of the note determine its color. |
+| Import status | See how many notes were processed and inspect conflicts in the settings pane. |
 
-```mermaid
-flowchart LR
-    accTitle: From a TextFold comment to a Zotero annotation
-    accDescr: Comment on a passage in TextFold. The add-on copies the comment and tags into Zotero. If it can locate the passage in the original PDF it creates a PDF annotation. Otherwise it creates a child note.
+## Install
 
-    read["Open a Zotero source in TextFold"]:::step
-    comment["Mark a passage and add a comment<br/>Use #barrier or #method for research codes"]:::step
-    transfer["Transfer to Zotero<br/>Hashtags become tags; mapped codes set the PDF color"]:::sync
-    place{"Passage located in<br/>the matching PDF?"}:::step
-    highlight(["PDF annotation<br/>Highlight, comment, and tags"]):::outcome
-    note(["Child note<br/>Comment and tags"]):::outcome
+The add-on targets **Zotero Desktop 10.0.x** on Windows and macOS. The upstream compatibility baseline is **TextFold 0.10.57**. The same XPI works on both platforms.
 
-    read --> comment --> transfer --> place
-    place -->|Yes| highlight
-    place -->|No| note
+1. [Build the XPI](#build-and-test), then open **Tools → Plugins** in Zotero.
+2. Drag `dist/TextFold-Zotero-Sync-Plus-1.2.6.xpi` into the Plugins window.
+3. Open **Tools → TextFold → Zotero → Settings and status…**.
 
-    classDef step fill:#eaf0f6,stroke:#70869d,color:#1b3046,stroke-width:1px
-    classDef sync fill:#204b85,stroke:#487ebd,color:#ffffff,stroke-width:1px
-    classDef outcome fill:#e5f2ee,stroke:#548775,color:#143d33,stroke-width:1px
+Plus uses its own add-on ID and keeps the existing transfer data under `textfold-zotero-sync` in the Zotero profile. When switching from the upstream add-on or an earlier local build, disable that add-on first. Plus can reuse the prior settings and note mappings from the same Zotero profile. This build uses manual XPI updates.
+
+## Sync a paper already linked to Zotero
+
+1. Open a paper through TextFold's Zotero library picker. Highlight a passage, write a comment, or ask a question.
+2. In Zotero, click **Tools → TextFold → Zotero → Transfer now**. Check the PDF reader or expand the reference to see its child notes.
+3. To sync in the background, enable **Transfer automatically** in the add-on settings.
+
+## Import a paper opened directly in TextFold
+
+1. Go to **Settings and status → Unlinked TextFold papers → Find papers**. Select the papers to import.
+2. Open **Target collection**. Expand the tree or search by name. The selected path stays visible so you can confirm the location. If a writable collection was already selected in Zotero, Plus suggests it.
+3. Click **Add to collection**. A new reference requires a specific writable collection. If a single item in the target library matches the DOI, arXiv ID, or source URL, Plus reuses it and keeps its existing collections. A new reference includes the local PDF when available and permitted by the library.
+4. For a paper Zotero already contains, you can select one TextFold paper and click **Link to an existing item…** to choose the reference directly. Its collections are preserved.
+
+Plus starts transferring notes after import. Subsequent transfers follow the saved reference even if you reorganize its collections.
+
+## Configure tag colors
+
+In **Tag colors**, select **Add color rule**, enter a keyword such as `方法` or `method`, and press Enter. Paste several keywords separated by commas or spaces to add them together. Click a swatch and **Save**. The **Default color** applies when no rule matches, including highlights with no comment.
+
+In TextFold, put tags at the end of the note, either after a space on the last line or on a separate final line:
+
+```text
+Compare the observation windows in the ablation.
+#method #repro
 ```
 
-## Compatibility
+The first trailing tag with a color rule sets the PDF highlight color. Inline hashtags still become searchable Zotero tags. The add-on omits trailing tag text from the Zotero comment and keeps the tags themselves. TextFold retains the original comment for its own exports.
 
-| Component | Supported version or platform |
-| --- | --- |
-| Zotero Desktop | 10.0.x |
-| TextFold | 0.10.57 |
-| Operating systems | macOS and Windows |
+## Data and sync behavior
 
-Both platforms use the same XPI. The add-on menu uses German labels.
+- The add-on reads your local TextFold data. You can select the folder that contains `papers` in the settings. Defaults include `%LOCALAPPDATA%\TextFold` on Windows and `~/Library/Application Support/TextFold` on macOS. It also accepts `TEXTFOLD_DATA`.
+- Repeated transfers update the same Zotero item. Local edits are protected and reported as conflicts. Items deleted in Zotero stay deleted. Removing a note in TextFold leaves its Zotero copy in place.
+- Native PDF annotations are stored by Zotero. Zotero's PDF export can embed them in a copy of the PDF. The plugin makes no AI requests. Any Zotero cloud sync follows your Zotero settings.
 
-## Install and transfer notes
+## Build and test
 
-1. Download the `.xpi` under **Assets** in the [stable release](https://github.com/Jakende/textfold-zotero-sync/releases/latest).
-2. In Zotero, open **Tools → Plugins** (also called **Add-ons** in some versions or translations) and drag the XPI onto the window. See the [Zotero installation guide](https://www.zotero.org/support/plugins).
-3. In TextFold, open a source using its Zotero library picker. For a PDF annotation, pick an item with a local PDF and add a comment to a passage in the original text.
-4. In Zotero, open **Tools → TextFold → Zotero → Jetzt übertragen**. Check the PDF reader for the highlight or open the child note under the source item.
-5. To enable automatic transfers, open **Einstellungen und Status…** and enable **Automatisch übertragen**. On a fresh installation the automatic mode starts paused. Once enabled, Zotero checks for changes about every five seconds while it runs.
-
-## Color annotations with research codes
-
-1. In Zotero, open **Tools → TextFold → Zotero → Einstellungen und Status…**. Under **Codefarben**, choose **Zuordnung hinzufügen**, enter a hashtag, and click a swatch in the Zotero palette. For example, add `#barrier` in red and `#method` in blue. Choose **Speichern** to apply the rules, or **Verwerfen** to restore the last saved rules.
-2. Add hashtags anywhere in a passage comment in TextFold. A final line containing only hashtags takes priority when picking a color. For example:
-
-   ```text
-   The paper identifies fragmented responsibilities as a barrier.
-
-   #barrier #method
-   ```
-
-3. Transfer the note. The first mapped hashtag sets the PDF color. Hashtags become Zotero tags without the `#` prefix even when they have no color rule. Matching is case-insensitive. The comment and hashtags remain available in the Markdown export.
-
-TextFold retains its reading-level colors, and the same hashtags can be used in the Obsidian export. When a passage is transferred as a Zotero child note, it receives the tags. Changing a mapping refreshes earlier imports that are still under the add-on's control. Clearing a color rule restores the original color if no mapped codes remain. Removing a hashtag from the comment removes its Zotero tag only when that tag was added by the add-on.
-
-<img src="docs/assets/zotero-settings.png" width="780" alt="TextFold to Zotero settings showing a hashtag color rule, transfer status, and the active TextFold folder">
-
-*Choose a color for each research code in Zotero’s TextFold settings.*
-
-## TextFold library folder
-
-The add-on detects the default TextFold folder on macOS (`~/Library/Application Support/TextFold`) and Windows (`%LOCALAPPDATA%\TextFold`). It can also use an inherited `TEXTFOLD_DATA` setting. [TextFold desktop documentation](https://github.com/chenxiachan/textfold/blob/main/desktop/README.md)
-
-In **Einstellungen und Status…**, use **Ordner auswählen…** to select the parent of the `papers` folder. **Standard verwenden** clears a manual selection. The **Übertragung** section shows the last check and lists any conflicts under **Hinweise**.
-
-## Transfers and data
-
-- The source needs a Zotero reference recorded by TextFold. PDF placement requires an unambiguous text match in the Zotero PDF that matches TextFold's local copy. A scan without a usable text layer, an ambiguous match, or a missing PDF falls back to a child note.
-- Each transferred note has a stable identity. Repeating the transfer reuses the same Zotero item. If you independently edit a transferred note in Zotero, the add-on preserves your version and reports a conflict. If you delete a transferred item in Zotero, it stays deleted. Deleting a note in TextFold leaves the Zotero copy in place.
-- PDF annotations show your comment and any associated question and answer. Updating an untouched annotation from an earlier beta also removes generated source-text notices, the old TextFold footer, and the old automatic TextFold tag.
-- The add-on reads the local TextFold library and keeps its transfer map in the Zotero profile. It makes no AI requests. Any Zotero account sync follows your Zotero settings. Keep the transfer map when moving to a new profile if you want to retain update history.
-- Zotero stores native annotations in its database and shows them at the matching passage. Use Zotero's PDF export for a copy with embedded annotations. [Zotero documentation on annotation storage](https://www.zotero.org/support/kb/annotations_in_database)
-
-## Related projects
-
-| Project | Role |
-| --- | --- |
-| [TextFold](https://github.com/chenxiachan/textfold) · [Desktop downloads](https://chenxiachan.github.io/textfold/#download) | Read and annotate papers. Its Zotero picker imports sources from your library. |
-| [TextFold browser extension](https://chromewebstore.google.com/detail/textfold/lkfemlafmabkdjedldmjebdpccdaeglf) | Send a page from a supported browser to TextFold. |
-| [TextFold Bridge for Obsidian](https://github.com/adalach/obsidian-textfold-bridge) | Bring TextFold notes and links into Obsidian. |
-| [Zotero](https://github.com/zotero/zotero) · [Desktop downloads](https://www.zotero.org/download/) | Manage literature and read PDFs with native annotations. |
-| [Zotero Connector](https://www.zotero.org/download/connectors) | Save references and attachments from your browser to Zotero. |
-
-The PDF location code draws on prior work in [LLM-for-Zotero](https://github.com/yilewang/llm-for-zotero). See [NOTICE](NOTICE) for attribution.
-
-## Feedback and development
-
-In a [GitHub issue](https://github.com/Jakende/textfold-zotero-sync/issues/new), include your OS, Zotero and TextFold versions, add-on version, and the steps to reproduce the behavior. Share a public sample PDF or anonymized details when possible.
-
-To build the XPI from source, run:
+From the repository root, using Python 3.9+ and Node.js 22 for tests:
 
 ```sh
 python build.py
+node --test core.test.cjs platform.test.cjs
 ```
 
-The XPI is written to `dist/`.
+The XPI is written to `dist/`. The GitHub Actions workflow also runs a Windows Zotero integration test in a disposable profile.
 
-Licensed under the [GNU Affero General Public License, version 3](LICENSE).
+## Credits and license
+
+Original add-on by **[Jakende](https://github.com/Jakende)**. Plus modifications are maintained by **[QAbot-zh](https://github.com/QAbot-zh)**. The PDF location code draws on [LLM-for-Zotero](https://github.com/yilewang/llm-for-zotero) by Yile Wang and contributors.
+
+Distributed under [GNU AGPL v3](LICENSE). See [NOTICE](NOTICE) for attribution and modification details.

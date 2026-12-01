@@ -12,3 +12,9 @@ Upstream resolver: https://github.com/yilewang/llm-for-zotero/blob/main/src/serv
 Upstream license: https://github.com/yilewang/llm-for-zotero/blob/main/LICENSE
 
 TextFold, Zotero, and TextFold Bridge for Obsidian are separate projects.
+
+TextFold to Zotero Plus is a modified version maintained by QAbot-zh
+(https://github.com/QAbot-zh/textfold-zotero-sync-plus), dated 2026-12-01.
+Changes include interface localization, improved note linking and PDF
+selection, collection-aware imports, and grouped keyword color rules.
+The modified version is distributed under GNU AGPL v3.
