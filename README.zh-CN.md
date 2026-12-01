@@ -38,7 +38,7 @@ flowchart LR
 2. 将 `dist/` 下构建好的 `TextFold-Zotero-Sync-Plus-*.xpi` 拖入插件窗口。
 3. 通过「工具 → TextFold → Zotero → 设置与状态…」打开设置页。
 
-Plus 使用独立的插件 ID，沿用 Zotero 配置目录下的 `textfold-zotero-sync` 数据。从上游插件或先前的本地构建切换时，请先停用旧插件。使用同一个 Zotero 配置文件时，Plus 可以接续原有配色设置和同步记录。本构建使用手动 XPI 更新。
+Plus 使用独立的插件 ID，沿用 Zotero 配置目录下的 `textfold-zotero-sync` 数据。从上游插件或仍使用上游 ID 的旧本地版本切换时，请先停用旧插件。使用同一个 Zotero 配置文件时，Plus 可以接续原有配色设置和同步记录。已安装 Plus 的用户可在 Zotero「工具 → 插件」的齿轮菜单中选择「检查更新」。
 
 ## 同步已关联 Zotero 的文章
 
@@ -94,7 +94,7 @@ python build.py
 node --test core.test.cjs platform.test.cjs
 ```
 
-XPI 输出到 `dist/`。GitHub Actions 会构建 XPI 用于验证，并在 Windows 下用独立的 Zotero 配置运行集成测试。发布 GitHub Release 时，目前需要在本地构建，然后手动把 XPI 上传为附件。
+XPI 输出到 `dist/`。GitHub Actions 会构建 XPI 用于验证，并在 Windows 下用独立的 Zotero 配置运行集成测试。发布 GitHub Release 时，先构建并上传 XPI，再将版本号、下载链接和 SHA-256 登记到 [`updates.json`](updates.json)。
 
 ## 致谢与许可证
 

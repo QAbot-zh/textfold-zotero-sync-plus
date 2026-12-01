@@ -38,7 +38,7 @@ The add-on targets **Zotero Desktop 10.0.x** on Windows and macOS. The upstream 
 2. Drag the `TextFold-Zotero-Sync-Plus-*.xpi` built in `dist/` into the Plugins window.
 3. Open **Tools → TextFold → Zotero → Settings and status…**.
 
-Plus uses its own add-on ID and keeps the existing transfer data under `textfold-zotero-sync` in the Zotero profile. When switching from the upstream add-on or an earlier local build, disable that add-on first. Plus can reuse the prior settings and note mappings from the same Zotero profile. This build uses manual XPI updates.
+Plus uses its own add-on ID and keeps the existing transfer data under `textfold-zotero-sync` in the Zotero profile. When switching from the upstream add-on or an earlier local build with the upstream ID, disable that add-on first. Plus can reuse the prior settings and note mappings from the same Zotero profile. For an installed copy of Plus, open **Tools → Plugins** and choose **Check for Updates** from the gear menu.
 
 ## Sync a paper already linked to Zotero
 
@@ -94,7 +94,7 @@ python build.py
 node --test core.test.cjs platform.test.cjs
 ```
 
-The XPI is written to `dist/`. GitHub Actions builds the XPI for verification and runs a Windows Zotero integration test in a disposable profile. To publish a GitHub Release, build the XPI locally and attach it to the release manually.
+The XPI is written to `dist/`. GitHub Actions builds the XPI for verification and runs a Windows Zotero integration test in a disposable profile. To publish a GitHub Release, build and upload the XPI, then register its version, download link, and SHA-256 in [`updates.json`](updates.json).
 
 ## Credits and license
 
