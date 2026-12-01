@@ -17,7 +17,7 @@ if args.update_url:
     manifest["applications"]["zotero"]["update_url"] = args.update_url
 
 args.out.mkdir(parents=True, exist_ok=True)
-target = args.out / f"TextFold-Zotero-Sync-{manifest['version']}.xpi"
+target = args.out / f"TextFold-Zotero-Sync-Plus-{manifest['version']}.xpi"
 with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
     for name in ("manifest.json", "bootstrap.js", "i18n.js", "core.js", "imports.js", "sync.js", "preferences.xhtml", "preferences.js", "preferences.css", "LICENSE", "NOTICE"):
         payload = (

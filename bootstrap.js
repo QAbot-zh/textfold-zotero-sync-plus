@@ -1,7 +1,7 @@
 var scope;
 function install() {}
 function uninstall() {}
-async function startup({rootURI}) {
+async function startup({id, rootURI}) {
   await Zotero.initializationPromise;
   const timers = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
   const { FilePicker } = ChromeUtils.importESModule('chrome://zotero/content/modules/filePicker.mjs');
@@ -17,7 +17,7 @@ async function startup({rootURI}) {
   await scope.TextFoldZoteroSync.start();
   Zotero.TextFoldZoteroSync = scope.TextFoldZoteroSync;
   if (Zotero.PreferencePanes) await Zotero.PreferencePanes.register({
-    pluginID: 'textfold-zotero-sync@local.jakende',
+    pluginID: id,
     id: 'textfold-zotero-settings',
     label: 'TextFold → Zotero',
     src: 'preferences.xhtml',

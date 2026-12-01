@@ -20,9 +20,11 @@ extensions.mkdir(parents=True)
     'user_pref("app.update.auto", false);\n',
     encoding="utf-8",
 )
-version = json.loads((root / "manifest.json").read_text(encoding="utf-8"))["version"]
-with zipfile.ZipFile(root / "dist" / f"TextFold-Zotero-Sync-{version}.xpi") as candidate:
-    with zipfile.ZipFile(extensions / "textfold-zotero-sync@local.jakende.xpi", "w") as archive:
+manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+version = manifest["version"]
+addon_id = manifest["applications"]["zotero"]["id"]
+with zipfile.ZipFile(root / "dist" / f"TextFold-Zotero-Sync-Plus-{version}.xpi") as candidate:
+    with zipfile.ZipFile(extensions / f"{addon_id}.xpi", "w") as archive:
         for entry in candidate.infolist():
             payload = candidate.read(entry)
             if entry.filename == "bootstrap.js":
