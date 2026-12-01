@@ -196,6 +196,41 @@ test('a translated word uses its aligned sentence only as context', async () => 
   assert.equal(full[1].text, english);
 });
 
+test('unlinked papers require an explicit destination; linking an existing item preserves its collections', async () => {
+  const root = platforms.WINNT.root;
+  const papers = path.win32.join(root,'papers');
+  const paper = '2401.01234';
+  const dir = path.win32.join(papers,paper);
+  const host = createHost('WINNT',{env:{TEXTFOLD_DATA:root},available:[papers,dir]});
+  host.files.set(path.win32.join(dir,'meta.json'),JSON.stringify({title:'A paper',id:paper}));
+  const service = await host.start();
+  const memberships = [15];
+  const collection = {id:16,key:'COL22222',libraryID:1,name:'Nested collection'};
+  const item = {key:'REF22222',libraryID:1,isRegularItem:()=>true,
+    getField:key => key === 'url' ? 'https://arxiv.org/abs/2401.01234v2' : '',
+    addToCollection:id=>memberships.push(id),saveTx:async()=>{}};
+  const lib = {libraryID:1,libraryType:'user',editable:true,waitForDataLoad:async()=>{}};
+  host.zotero.Libraries = {get:()=>lib};
+  host.zotero.Collections = {get:()=>collection,getByLibraryAndKey:()=>collection};
+  host.zotero.Items = {getAll:async()=>[item],getByLibraryAndKey:()=>item};
+  assert.equal((await service.imports.candidates())[0].paper,paper);
+  assert.equal((await service.sync({manual:true})).results.length,0);
+  assert.equal((await service.imports.apply([paper],null,null)).errors.length,1);
+  assert.equal(service.imports.record(paper),undefined);
+  assert.equal((await service.imports.apply([paper],null,item)).count,1);
+  assert.deepEqual(memberships,[15]);
+  assert.equal((await service.imports.candidates()).length,0);
+  // A second TextFold source matching the same arXiv ID joins the requested collection.
+  const alias = 'pdf-alias';
+  host.files.set(path.win32.join(papers,alias,'meta.json'),JSON.stringify({title:'Same paper',abs_url:'https://arxiv.org/pdf/2401.01234.pdf'}));
+  assert.equal((await service.imports.apply([alias],16,null)).count,1);
+  assert.deepEqual(memberships,[15,16]);
+  assert.equal(service.imports.record(alias).item,item.key);
+  // Ambiguous same-library matches require a choice.
+  host.zotero.Items.getAll = async()=>[item,{...item,key:'REF33333'}];
+  await assert.rejects(service.imports.matchingParent(1,service.imports.identifiers(paper,{})),/Multiple matching/);
+});
+
 test('a stored folder overrides the environment, resetting restores TEXTFOLD_DATA', async () => {
   const host = createHost('WINNT', {
     config: {enabled: true, interval: 5000, libraryRoot: 'D:\\Selected'},

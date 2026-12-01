@@ -12,6 +12,7 @@ async function startup({rootURI}) {
     setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout};
   Services.scriptloader.loadSubScript(rootURI + 'i18n.js', scope);
   Services.scriptloader.loadSubScript(rootURI + 'core.js', scope);
+  Services.scriptloader.loadSubScript(rootURI + 'imports.js', scope);
   Services.scriptloader.loadSubScript(rootURI + 'sync.js', scope);
   await scope.TextFoldZoteroSync.start();
   Zotero.TextFoldZoteroSync = scope.TextFoldZoteroSync;

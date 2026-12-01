@@ -34,6 +34,31 @@
       <html:ul id="tfz-issues-list"></html:ul>
     </html:details>
   </html:section>
+  <html:section class="tfz-section" aria-labelledby="tfz-import-title">
+    <html:div class="tfz-section-head">
+      <html:h2 id="tfz-import-title" data-tfz-text="unlinked"></html:h2>
+      <html:button type="button" id="tfz-scan" data-tfz-text="scanPapers"></html:button>
+    </html:div>
+    <html:div id="tfz-import-panel" hidden="hidden">
+      <html:div class="tfz-paper-panel">
+        <html:p class="tfz-muted" data-tfz-text="importHelp"></html:p>
+        <html:div id="tfz-candidates"></html:div>
+      </html:div>
+      <html:div class="tfz-destination">
+        <html:label for="tfz-collection" data-tfz-text="targetCollection"></html:label>
+        <html:button type="button" id="tfz-collection" aria-controls="tfz-picker" aria-expanded="false" data-tfz-text="chooseCollection"></html:button>
+        <html:div id="tfz-picker" hidden="hidden">
+          <html:input id="tfz-search" type="search"/>
+          <html:div id="tfz-folders"></html:div>
+        </html:div>
+        <html:div class="tfz-actions">
+          <html:button type="button" id="tfz-import" data-tfz-text="importSelected"></html:button>
+          <html:button type="button" id="tfz-link" data-tfz-text="linkExisting"></html:button>
+        </html:div>
+      </html:div>
+    </html:div>
+    <html:p id="tfz-import-status" class="tfz-feedback" role="status"></html:p>
+  </html:section>
   <html:section class="tfz-section" aria-labelledby="tfz-folder-title">
     <html:h2 id="tfz-folder-title" data-tfz-text="folder"></html:h2>
     <html:p id="tfz-folder" class="tfz-path"></html:p>

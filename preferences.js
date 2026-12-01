@@ -1,4 +1,119 @@
 (() => {
+  function collectionPicker(get, make, t, onSelect) {
+    const trigger = get('collection'), panel = get('picker'), search = get('search'), list = get('folders');
+    let rows = [], byID = new Map();
+    const expanded = new Set();
+    search.placeholder = t('searchCollections');
+    search.setAttribute('aria-label', search.placeholder);
+
+    const close = () => {
+      panel.hidden = true;
+      trigger.setAttribute('aria-expanded','false');
+    };
+    const select = row => {
+      trigger.value = row ? String(row.id) : '';
+      trigger.textContent = row?.name || t('chooseCollection');
+      trigger.setAttribute('aria-label', t('targetCollection') + ' · ' + trigger.textContent);
+      close();
+    };
+    const choice = (row, result) => {
+      const button = make('button');
+      button.type = 'button';
+      button.className = 'tfz-choice';
+      button.textContent = row.label;
+      button.title = row.name;
+      button.setAttribute('aria-pressed', String(String(row.id) === trigger.value));
+      if (result) {
+        const path = make('small');
+        path.textContent = row.parentPath;
+        button.append(path);
+      }
+      button.addEventListener('click', () => { select(row); onSelect(); trigger.focus(); });
+      return button;
+    };
+    const render = () => {
+      list.replaceChildren();
+      const query = search.value.trim().toLocaleLowerCase();
+      if (query) {
+        const terms = query.split(/\s+/);
+        const hits = rows.filter(row => terms.every(term => row.name.toLocaleLowerCase().includes(term)));
+        // A matching folder name comes before descendants whose ancestor matched.
+        hits.sort((a,b) => Number(b.label.toLocaleLowerCase().includes(query)) - Number(a.label.toLocaleLowerCase().includes(query)));
+        for (const row of hits) list.append(choice(row,true));
+      } else {
+        const children = new Map();
+        const libraries = new Map();
+        for (const row of rows) {
+          const lib = 'lib-' + row.libraryID;
+          libraries.set(lib,row.libraryName);
+          const parent = row.parentID || lib;
+          if (!children.has(parent)) children.set(parent,[]);
+          children.get(parent).push(row);
+        }
+        const branch = (container, key, label, row) => {
+          const line = make('div');
+          line.className = 'tfz-branch';
+          container.append(line);
+          if (!children.has(key)) {
+            line.classList.add('tfz-leaf');
+            line.append(choice(row,false));
+            return;
+          }
+          const toggle = make('button');
+          toggle.type = 'button';
+          toggle.className = row ? 'tfz-twist' : 'tfz-library';
+          toggle.setAttribute('aria-label',label);
+          if (!row) toggle.textContent = label;
+          const group = make('div');
+          group.className = 'tfz-children';
+          const open = value => {
+            toggle.setAttribute('aria-expanded',String(value));
+            group.hidden = !value;
+            if (value && !group.children.length) {
+              for (const child of children.get(key)) branch(group,child.id,child.label,child);
+            }
+          };
+          toggle.addEventListener('click', () => {
+            const value = group.hidden;
+            if (value) expanded.add(key); else expanded.delete(key);
+            open(value);
+          });
+          line.append(toggle);
+          if (row) line.append(choice(row,false));
+          container.append(group);
+          open(expanded.has(key));
+        };
+        for (const [id,label] of libraries) branch(list,id,label);
+      }
+      if (!list.children.length) list.textContent = t('noCollections');
+    };
+    trigger.addEventListener('click', () => {
+      if (!panel.hidden) { close(); return; }
+      search.value = '';
+      let row = byID.get(Number(trigger.value));
+      if (row) expanded.add('lib-' + row.libraryID);
+      while (row?.parentID) { expanded.add(row.parentID); row = byID.get(row.parentID); }
+      render();
+      panel.hidden = false;
+      trigger.setAttribute('aria-expanded','true');
+      search.focus();
+      list.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
+    });
+    search.addEventListener('input',render);
+    panel.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); trigger.focus(); }
+    });
+    return {
+      close,
+      load(items, previous) {
+        rows = items;
+        byID = new Map(rows.map(row => [row.id,row]));
+        if (!expanded.size && rows.length) expanded.add('lib-' + rows[0].libraryID);
+        select(byID.get(Number(previous)));
+      },
+    };
+  }
+
   const init = root => {
     const service = Zotero.TextFoldZoteroSync;
     const {text: t, savedReason, locale} = service.l10n;
@@ -11,6 +126,18 @@
     let saving = false;
     let working = false;
     let rowID = 0;
+    let scannedRoot;
+    const selectedPapers = () => [...get('candidates').querySelectorAll('input:checked')].map(box => box.value);
+    const importButtons = () => {
+      const count = selectedPapers().length;
+      get('scan').disabled = working;
+      get('import').disabled = working || !count || !get('collection').value;
+      get('link').disabled = working || count !== 1;
+      get('collection').disabled = working;
+      if (working) picker.close();
+      for (const box of get('candidates').querySelectorAll('input')) box.disabled = working;
+    };
+    const picker = collectionPicker(get, make, t, importButtons);
     const chipNames = row => [...row.querySelectorAll('[data-keyword]')].map(chip => chip.dataset.keyword);
     const values = () => [...rules.children].map(row => [
       [...chipNames(row), row.querySelector('input[type="text"]').value].filter(Boolean).join(', '),
@@ -48,6 +175,8 @@
       get('default').disabled = working || !service.config.libraryRoot;
       for (const id of ['sync', 'auto', 'choose']) get(id).disabled = working;
       const report = service.report;
+      get('import-panel').hidden = scannedRoot !== service.libraryRoot || !get('candidates').children.length;
+      importButtons();
       get('time').textContent = report.time ? new Date(report.time).toLocaleString(locale) : '–';
       const messages = [
         ...Object.values(service.state.issues).map(issue => issue.title + ' – ' + savedReason(issue.reason)),
@@ -184,6 +313,50 @@
       catch (error) { message('sync-status', error.message, true); }
       finally { working = false; refresh(); }
     };
+    const scan = async () => {
+      const sourceRoot = service.libraryRoot;
+      const rows = await service.imports.candidates();
+      const select = get('collection');
+      const selectedCollections = Zotero.getActiveZoteroPane()?.getSelectedCollections() || [];
+      const previous = select.value || (selectedCollections.length === 1 && selectedCollections[0].id);
+      picker.load(service.imports.collections(),previous);
+      get('candidates').replaceChildren(...rows.map(row => {
+        const label = make('label');
+        const box = make('input');
+        box.type = 'checkbox';
+        box.value = row.paper;
+        const text = make('span');
+        text.textContent = row.title + ' · ' + t('notesCount', row.count) + (row.pending ? ' · ' + t('pendingImport') : '');
+        label.append(box,text);
+        return label;
+      }));
+      scannedRoot = sourceRoot;
+      return rows.length;
+    };
+    get('scan').addEventListener('click', () => run(async () => {
+      const count = await scan();
+      message('import-status', count ? '' : t('noCandidates'));
+    }));
+    get('candidates').addEventListener('change', importButtons);
+    const applyImport = async link => {
+      const papers = selectedPapers();
+      if (scannedRoot !== service.libraryRoot) throw new Error(t('scanPapers'));
+      let selected;
+      if (link) {
+        const io = {singleSelection:true, dataOut:null};
+        window.openDialog('chrome://zotero/content/selectItemsDialog.xhtml', '',
+          'chrome,dialog=no,modal,centerscreen,resizable=yes', io);
+        if (!io.dataOut?.length) return;
+        selected = Zotero.Items.get(io.dataOut[0]);
+        if (!selected?.isRegularItem() || selected.deleted) throw new Error(t('chooseItem'));
+      }
+      const result = await service.imports.apply(papers, link ? null : Number(get('collection').value), selected);
+      await scan();
+      message('import-status', [t('importCount',result.count), ...result.errors].join('\n'), !!result.errors.length);
+      showReport(service.report);
+    };
+    get('import').addEventListener('click', () => run(() => applyImport(false)));
+    get('link').addEventListener('click', () => run(() => applyImport(true)));
     get('add').addEventListener('click', () => { addRow('', '#ffd400', true); inputChanged(); });
     get('reset').addEventListener('click', () => { load(); message('rule-status', ''); });
     get('save').addEventListener('click', async () => {

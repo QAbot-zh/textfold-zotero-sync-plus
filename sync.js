@@ -2,6 +2,7 @@ var TextFoldZoteroSync = new class {
   constructor() {
     this.core = TextFoldSyncCore;
     this.l10n = TextFoldL10n;
+    this.imports = new TextFoldImports(this);
     this.running = false; this.stopped = true; this.timer = null;
     this.files = new Map(); this.hashes = new Map(); this.docs = new Map();
     this.report = {status:'initializing'};
@@ -287,10 +288,11 @@ var TextFoldZoteroSync = new class {
           const meta = await this.read(PathUtils.join(dir, 'meta.json'));
           const references = links.get(paper) || [];
           if (!meta.zotero && references.length > 1) throw new Error(this.l10n.text('ambiguousSource'));
-          const reference = meta.zotero || references[0];
+          const imported = this.imports.record(paper);
+          const reference = meta.zotero || references[0] || (imported?.ready && imported);
           if (!reference) continue;
           const ns = await IOUtils.stat(notesPath);
-          const signature = [ns.lastModified, ns.size, reference.library, reference.item].join(':');
+          const signature = [ns.lastModified, ns.size, reference.library || reference.libraryID, reference.item].join(':');
           if(!options.manual&&!options.dryRun&&this.files.get(paper)===signature)continue;
           const data=await this.read(notesPath);
           if(!['textfold/notes','paperfold/notes','dynamic-reader/notes'].includes(data.format)||data.version!==1||data.paper.id!==paper||!Array.isArray(data.notes))throw new Error(this.l10n.text('invalidNotes'));
@@ -299,7 +301,7 @@ var TextFoldZoteroSync = new class {
             if(!options.dryRun){this.files.set(paper,signature);for(const uri of Object.keys(this.state.issues))if(uri.startsWith(prefix))delete this.state.issues[uri];}
             continue;
           }
-          const libraryID=this.library(reference);
+          const libraryID=reference === imported ? imported.libraryID : this.library(reference);
           if(!libraryID)throw new Error(this.l10n.text('unmappedLibrary'));
           const parent=Zotero.Items.getByLibraryAndKey(libraryID,reference.item);
           if(!parent||!parent.isRegularItem())throw new Error(this.l10n.text('missingSource'));
