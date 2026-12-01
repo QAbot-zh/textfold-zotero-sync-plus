@@ -10,6 +10,7 @@ async function startup({rootURI}) {
     platform: Services.appinfo.OS,
     homeDir: Services.appinfo.OS === 'Darwin' ? Services.dirsvc.get('Home', Ci.nsIFile).path : '',
     setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout};
+  Services.scriptloader.loadSubScript(rootURI + 'i18n.js', scope);
   Services.scriptloader.loadSubScript(rootURI + 'core.js', scope);
   Services.scriptloader.loadSubScript(rootURI + 'sync.js', scope);
   await scope.TextFoldZoteroSync.start();

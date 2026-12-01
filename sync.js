@@ -1,6 +1,7 @@
 var TextFoldZoteroSync = new class {
   constructor() {
     this.core = TextFoldSyncCore;
+    this.l10n = TextFoldL10n;
     this.running = false; this.stopped = true; this.timer = null;
     this.files = new Map(); this.hashes = new Map(); this.docs = new Map();
     this.report = {status:'initializing'};
@@ -9,7 +10,7 @@ var TextFoldZoteroSync = new class {
     this.dir = PathUtils.join(PathUtils.profileDir, 'textfold-zotero-sync');
     await IOUtils.makeDirectory(this.dir,{ignoreExisting:true});
     this.state = await this.read(PathUtils.join(this.dir,'state.json'), {format:1,entries:{}});
-    if(this.state.format!==1||!this.state.entries)throw new Error('Unbekanntes Synchronisationsformat');
+    if(this.state.format!==1||!this.state.entries)throw new Error(this.l10n.text('stateFormat'));
     this.state.issues ||= {};
     this.config = await this.read(PathUtils.join(this.dir,'config.json'), {enabled:false,interval:5000});
     this.setLibraryRoot(this.config.libraryRoot || this.defaultLibraryRoot());
@@ -35,19 +36,19 @@ var TextFoldZoteroSync = new class {
   }
   async chooseLibrary(window) {
     const picker = new FilePicker();
-    picker.init(window, 'TextFold-Datenordner auswählen', picker.modeGetFolder);
+    picker.init(window, this.l10n.text('pickFolder'), picker.modeGetFolder);
     if (this.libraryRoot) picker.displayDirectory = this.libraryRoot;
     if (await picker.show() !== picker.returnOK) return;
     const root = picker.file;
     const papers = PathUtils.join(root, 'papers');
     if (!await IOUtils.exists(papers) || (await IOUtils.stat(papers)).type !== 'directory') {
-      throw new Error('Wähle den TextFold-Datenordner, der den Unterordner „papers“ enthält.');
+      throw new Error(this.l10n.text('invalidFolder'));
     }
     await this.saveLibraryRoot(root);
     return root;
   }
   async saveLibraryRoot(root) {
-    if (this.running || this.changingLibrary) throw new Error('Warte, bis die laufende Übertragung abgeschlossen ist.');
+    if (this.running || this.changingLibrary) throw new Error(this.l10n.text('waitTransfer'));
     this.changingLibrary = true;
     try {
       const config = {...this.config, libraryRoot: root};
@@ -95,20 +96,20 @@ var TextFoldZoteroSync = new class {
   }
   async attachment(parent,paperDir) {
     const source=PathUtils.join(paperDir,'source.pdf');
-    if(!await IOUtils.exists(source))return {reason:'Keine lokale Original-PDF in TextFold; als Zotero-Notiz übertragen.'};
+    if(!await IOUtils.exists(source))return {reason:this.l10n.text('noLocalPdf')};
     const hash=await this.fileHash(source),matches=[];
     for(const item of await Zotero.Items.getAsync(parent.getAttachments())) {
       if(!item.isPDFAttachment()||item.deleted)continue;
       const path=await item.getFilePathAsync();
       if(path&&await IOUtils.exists(path)&&await this.fileHash(path)===hash)matches.push(item);
     }
-    return matches.length===1?{item:matches[0],hash}:{reason:matches.length?'Mehrere identische PDF-Anhänge; als Zotero-Notiz übertragen.':'Das Original-PDF ist nicht eindeutig zugeordnet oder wurde geändert; als Zotero-Notiz übertragen.'};
+    return matches.length===1?{item:matches[0],hash}:{reason:matches.length?this.l10n.text('multiplePdfs'):this.l10n.text('unmatchedPdf')};
   }
   async document(id) {
     if(this.docs.has(id))return this.docs.get(id);
     try {
       const file=PathUtils.join(this.libraryRoot,'server.json');const server=await this.read(file);
-      const u=new URL(server.url);if(u.protocol!=='http:'||u.hostname!=='127.0.0.1'||u.username||u.password)throw new Error('Keine lokale TextFold-Adresse');
+      const u=new URL(server.url);if(u.protocol!=='http:'||u.hostname!=='127.0.0.1'||u.username||u.password)throw new Error(this.l10n.text('localAddress'));
       const response=await Zotero.HTTP.request('GET',u.origin+'/api/doc/'+encodeURIComponent(id)+'?lang=en',{timeout:3000});
       const doc=JSON.parse(response.responseText);this.docs.set(id,doc);return doc;
     }catch{return null;}
@@ -173,17 +174,17 @@ var TextFoldZoteroSync = new class {
     const source=this.hash(this.core.sourceSignature(note, entry?.kind==='annotation', coding));
     const addedTags=new Set(entry?.addedTags||[]);
     let baseColor=entry?.baseColor;
-    if(entry&&(entry.libraryID!==parent.libraryID||entry.parent!==parent.key))return {result:'conflict',reason:'Die Zotero-Quellenzuordnung hat sich geändert; keine automatische Verschiebung oder Neuanlage.',uri};
+    if(entry&&(entry.libraryID!==parent.libraryID||entry.parent!==parent.key))return {result:'conflict',reason:this.l10n.text('sourceChanged'),uri};
     const key=entry?.key||this.key(uri+'|'+parent.libraryKey);
     let item=Zotero.Items.getByLibraryAndKey(parent.libraryID,key)||null;
-    if(item&&!this.owns(item,uri))return {result:'conflict',reason:'Zielschlüssel gehört nicht zu dieser TextFold-Notiz',uri};
-    if(item?.deleted||entry&&!item)return {result:'deleted',reason:'In Zotero entfernt; wird nicht neu angelegt',uri};
-    if(entry?.blocked)return {result:'conflict',reason:'Die übertragene Fassung wurde in Zotero geändert; sie bleibt erhalten.',uri};
-    if(item?.isAnnotation()&&(!att.item||att.item.key!==item.parentKey))return {result:'conflict',reason:'Das zugeordnete Original-PDF ist nicht mehr eindeutig oder wurde geändert.',uri};
+    if(item&&!this.owns(item,uri))return {result:'conflict',reason:this.l10n.text('foreignKey'),uri};
+    if(item?.deleted||entry&&!item)return {result:'deleted',reason:this.l10n.text('deleted'),uri};
+    if(entry?.blocked)return {result:'conflict',reason:this.l10n.text('edited'),uri};
+    if(item?.isAnnotation()&&(!att.item||att.item.key!==item.parentKey))return {result:'conflict',reason:this.l10n.text('pdfChanged'),uri};
     const current=item?this.hash(this.itemState(item)):null;
     let decision=this.core.decision(entry,item,current,source);
     if(decision==='conflict'||decision==='deleted'||decision==='unchanged')return {result:decision,uri};
-    if(item&&!entry)return {result:'conflict',reason:'Vorhandene Übertragung ohne Sicherungsstand; keine Änderung',uri};
+    if(item&&!entry)return {result:'conflict',reason:this.l10n.text('noSnapshot'),uri};
     if(options.dryRun)return {result:decision,uri,target:entry?.kind||'auto'};
     const old=item?item.toJSON():null;
     if(item){options.journal?.snapshot(item);await this.write('last-before-change.json',{time:new Date().toISOString(),uri,item:old});}
@@ -191,11 +192,11 @@ var TextFoldZoteroSync = new class {
     const anchor=this.hash(this.core.stable(note.anchor||{}));
     if(!item||item.isAnnotation()&&entry?.anchor!==anchor) {
       const quotes=await this.quotations(paper,note);
-      if(att.item&&quotes.length)try{geometry=await this.locate(att.item,quotes);}catch(e){reason='PDF-Position konnte nicht sicher bestimmt werden: '+e.message;}
-      if(item?.isAnnotation()&&!geometry)return {result:'conflict',reason:'Die neue TextFold-Passage konnte nicht sicher im PDF gefunden werden; bestehende Anmerkung bleibt erhalten.',uri};
-      if(!geometry&&!reason)reason=note.anchor?.on==='paper'?'Notiz zum gesamten Dokument.':'Keine eindeutige Originalpassage gefunden; als Zotero-Notiz übertragen.';
+      if(att.item&&quotes.length)try{geometry=await this.locate(att.item,quotes);}catch(e){reason=this.l10n.text('positionError', e.message);}
+      if(item?.isAnnotation()&&!geometry)return {result:'conflict',reason:this.l10n.text('newPassageMissing'),uri};
+      if(!geometry&&!reason)reason=note.anchor?.on==='paper'?this.l10n.text('wholeDocument'):this.l10n.text('noPassage');
     }
-    if(item&&this.hash(this.itemState(item))!==current)return {result:'conflict',reason:'Ziel wurde während der Übertragung bearbeitet',uri};
+    if(item&&this.hash(this.itemState(item))!==current)return {result:'conflict',reason:this.l10n.text('editedDuringTransfer'),uri};
     if(item?.isAnnotation()||geometry) {
       const json=item?Zotero.Annotations.toJSONSync(item):{...geometry,key,type:'highlight',color:'#a28ae5'};
       if(item&&geometry)for(const field of ['text','position','pageLabel','sortIndex'])json[field]=geometry[field];
@@ -214,7 +215,7 @@ var TextFoldZoteroSync = new class {
       for (const tag of coding.tags) {
         if (!item.getTags().some(existing=>existing.tag===tag)) {item.addTag(tag);addedTags.add(tag);}
       }
-      item.setNote(this.core.noteHTML(paper,note,entry?.reason||reason));await item.saveTx({skipSelect:true});
+      item.setNote(this.core.noteHTML(paper,note,this.l10n.savedReason(entry?.reason||reason)));await item.saveTx({skipSelect:true});
     }
     if(!old)options.journal?.recordCreatedItem(item);
     const isAnnotation=item.isAnnotation();
@@ -242,23 +243,23 @@ var TextFoldZoteroSync = new class {
           if(!options.manual&&!options.dryRun&&this.files.get(paper)===signature)continue;
           const meta=await this.read(PathUtils.join(dir,'meta.json'));if(!meta.zotero)continue;
           const data=await this.read(notesPath);
-          if(!['textfold/notes','paperfold/notes','dynamic-reader/notes'].includes(data.format)||data.version!==1||data.paper.id!==paper||!Array.isArray(data.notes))throw new Error('Ungültiges TextFold-Notizformat');
+          if(!['textfold/notes','paperfold/notes','dynamic-reader/notes'].includes(data.format)||data.version!==1||data.paper.id!==paper||!Array.isArray(data.notes))throw new Error(this.l10n.text('invalidNotes'));
           if(!data.notes.length){
             const prefix='textfold://open?paper='+encodeURIComponent(paper)+'&n=';
             if(!options.dryRun){this.files.set(paper,signature);for(const uri of Object.keys(this.state.issues))if(uri.startsWith(prefix))delete this.state.issues[uri];}
             continue;
           }
-          const libraryID=this.library(meta.zotero);if(!libraryID)throw new Error('Zotero-Bibliothek nicht zugeordnet');
+          const libraryID=this.library(meta.zotero);if(!libraryID)throw new Error(this.l10n.text('unmappedLibrary'));
           const parent=Zotero.Items.getByLibraryAndKey(libraryID,meta.zotero.item);
-          if(!parent||!parent.isRegularItem())throw new Error('Zotero-Quelle fehlt');
-          if(parent.deleted)throw new Error('Die zugeordnete Zotero-Quelle liegt im Papierkorb; keine automatische Wiederherstellung.');
-          if(!Zotero.Libraries.get(libraryID).editable)throw new Error('Zotero-Bibliothek schreibgeschützt');
-          const ids=data.notes.map(n=>n.id);if(new Set(ids).size!==ids.length)throw new Error('Doppelte TextFold-Notiz-ID');
+          if(!parent||!parent.isRegularItem())throw new Error(this.l10n.text('missingSource'));
+          if(parent.deleted)throw new Error(this.l10n.text('trashedSource'));
+          if(!Zotero.Libraries.get(libraryID).editable)throw new Error(this.l10n.text('readOnly'));
+          const ids=data.notes.map(n=>n.id);if(new Set(ids).size!==ids.length)throw new Error(this.l10n.text('duplicateId'));
           const prefix='textfold://open?paper='+encodeURIComponent(paper)+'&n=';
           for(const uri of Object.keys(this.state.issues))if(uri.startsWith(prefix)&&!ids.includes(decodeURIComponent(uri.slice(prefix.length))))delete this.state.issues[uri];
           let att=null;
           for(const note of data.notes) {
-            if(!/^[\w-]{1,80}$/.test(note.id))throw new Error('Ungültige Notiz-ID');
+            if(!/^[\w-]{1,80}$/.test(note.id))throw new Error(this.l10n.text('invalidId'));
             if((note.thread||[]).some(t=>t.pending))continue;
             if(!att)att=await this.attachment(parent,dir);
             const result=await this.transfer(paper,meta,note,parent,att,options);
@@ -266,7 +267,7 @@ var TextFoldZoteroSync = new class {
             if(!options.dryRun){
               if(['conflict','deleted'].includes(result.result)){
                 const old=this.state.issues[result.uri];
-                this.state.issues[result.uri]={type:result.result,title:meta.title||paper,reason:result.reason||'Die übertragene Notiz wurde in Zotero geändert.',time:old?.time||new Date().toISOString()};
+                this.state.issues[result.uri]={type:result.result,title:meta.title||paper,reason:result.reason||this.l10n.text('noteChanged'),time:old?.time||new Date().toISOString()};
                 if(!old&&result.result==='conflict')this.notifyConflict();
               }else delete this.state.issues[result.uri];
             }
@@ -282,7 +283,7 @@ var TextFoldZoteroSync = new class {
   }
   async saveCodeColors(rows) {
     const codeColors = this.core.validateCodeColors(rows);
-    if (this.running || this.changingLibrary) throw new Error('Warte, bis die laufende Übertragung abgeschlossen ist.');
+    if (this.running || this.changingLibrary) throw new Error(this.l10n.text('waitTransfer'));
     this.changingLibrary = true;
     try {
       const config = {...this.config, codeColors};
@@ -295,7 +296,7 @@ var TextFoldZoteroSync = new class {
     return this.sync({manual:true});
   }
   async enabled(value) {
-    if (this.changingLibrary) throw new Error('Warte, bis der Datenordner gespeichert ist.');
+    if (this.changingLibrary) throw new Error(this.l10n.text('waitFolder'));
     this.changingLibrary = true;
     try {
       const config = {...this.config, enabled: !!value};
@@ -306,7 +307,7 @@ var TextFoldZoteroSync = new class {
       this.changingLibrary = false;
     }
   }
-  notifyConflict(){try{const p=new Zotero.ProgressWindow({closeOnClick:true});p.changeHeadline('TextFold → Zotero');p.addDescription('Eine in Zotero bearbeitete Übertragung wurde geschützt und nicht überschrieben. Details: Werkzeuge → TextFold → Zotero → Einstellungen und Status.');p.show();p.startCloseTimer(8000);}catch(e){Zotero.debug('TextFold sync conflict: '+e.message);}}
+  notifyConflict(){try{const p=new Zotero.ProgressWindow({closeOnClick:true});p.changeHeadline('TextFold → Zotero');p.addDescription(this.l10n.text('conflictNotice'));p.show();p.startCloseTimer(8000);}catch(e){Zotero.debug('TextFold sync conflict: '+e.message);}}
   openPreferences() {
     return Zotero.Utilities.Internal.openPreferences('textfold-zotero-settings');
   }
@@ -315,8 +316,8 @@ var TextFoldZoteroSync = new class {
     const menu=doc.createXULElement('menu');menu.id='textfold-sync-menu';menu.setAttribute('label','TextFold → Zotero');
     const popup=doc.createXULElement('menupopup');
     for (const [label, callback] of [
-      ['Einstellungen und Status…', () => this.openPreferences()],
-      ['Jetzt übertragen', async () => { const win = this.openPreferences(); await this.sync({manual:true}); win.document.getElementById('tfz-preferences')?.dispatchEvent(new win.Event('showing')); }],
+      [this.l10n.text('settings'), () => this.openPreferences()],
+      [this.l10n.text('transferNow'), async () => { const win = this.openPreferences(); await this.sync({manual:true}); win.document.getElementById('tfz-preferences')?.dispatchEvent(new win.Event('showing')); }],
     ]) {
       const item=doc.createXULElement('menuitem');
       item.setAttribute('label',label);

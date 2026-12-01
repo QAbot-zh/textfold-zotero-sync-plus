@@ -1,5 +1,6 @@
 /* Pure matching and formatting; no model calls, writes, or network access. */
 var TextFoldSyncCore = (() => {
+  const {text: format} = typeof module === 'undefined' ? TextFoldL10n : require('./i18n.js');
   const clean = s => String(s ?? '').normalize('NFKC');
   const normalized = s => [...clean(s).toLocaleLowerCase('en')].filter(c => /[\p{L}\p{N}]/u.test(c)).join('');
   function stable(value) {
@@ -18,9 +19,9 @@ var TextFoldSyncCore = (() => {
     for (const [tag, color] of rows) {
       const name = tagName(tag.trim());
       const hex = color.toLowerCase();
-      if (!tagPattern.test(name)) throw new Error('Gib einen gültigen Hashtag ein.');
-      if (!Object.values(colors).includes(hex)) throw new Error('Wähle eine Farbe aus der Zotero-Palette.');
-      if (map.has(name)) throw new Error('Der Hashtag #' + name + ' ist bereits vorhanden.');
+      if (!tagPattern.test(name)) throw new Error(format('invalidTag'));
+      if (!Object.values(colors).includes(hex)) throw new Error(format('invalidColor'));
+      if (map.has(name)) throw new Error(format('duplicateTag', name));
       map.set(name, hex);
     }
     return Object.fromEntries(map);
@@ -52,19 +53,19 @@ var TextFoldSyncCore = (() => {
     const lines = [];
     if (note.text) lines.push(note.text);
     for (const t of note.thread || (note.ask ? [note.ask] : [])) {
-      if (t.q) lines.push('Frage: ' + t.q);
-      if (t.a) lines.push('Antwort (KI): ' + t.a);
-      else if (t.error) lines.push('Antwort fehlgeschlagen: ' + t.error);
+      if (t.q) lines.push(format('question', t.q));
+      if (t.a) lines.push(format('answer', t.a));
+      else if (t.error) lines.push(format('failedAnswer', t.error));
     }
     return lines.join('\n\n');
   }
   const escape = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   function noteHTML(paper, note, reason) {
     const q = note.anchor?.shown?.exact || note.anchor?.quote?.exact;
-    let html = '<h2>TextFold: ' + (note.kind === 'ask' ? 'Frage und Antwort' : 'Notiz') + '</h2>';
+    let html = '<h2>TextFold: ' + (note.kind === 'ask' ? format('qAndA') : format('note')) + '</h2>';
     if (reason) html += '<p>' + escape(reason) + '</p>';
     if (q) html += '<blockquote>' + escape(q) + '</blockquote>';
-    const lines = ['TextFold', annotationComment(note), 'Zurück zu TextFold: ' + uri(paper, note.id)].filter(Boolean);
+    const lines = ['TextFold', annotationComment(note), format('backLink', uri(paper, note.id))].filter(Boolean);
     const body = escape(lines.join('\n\n')).replace(/\[\[([\w.-]+)\]\]/g, (_, unit) => '<a href="textfold://open?paper=' + encodeURIComponent(paper) + '&amp;u=' + encodeURIComponent(unit) + '">' + unit + '</a>');
     html += '<p>' + body.replace(/\n/g, '<br/>') + '</p>';
     return html;
@@ -94,14 +95,14 @@ var TextFoldSyncCore = (() => {
     for (const char of chars.slice(start, end)) {
       if (char.ignorable) continue;
       const r = char.inlineRect;
-      if (!Array.isArray(r) || r.length !== 4 || !r.every(Number.isFinite) || r[2] <= r[0] || r[3] <= r[1]) throw new Error('Ungültige PDF-Textposition');
+      if (!Array.isArray(r) || r.length !== 4 || !r.every(Number.isFinite) || r[2] <= r[0] || r[3] <= r[1]) throw new Error(format('invalidPosition'));
       if (line && (r[3] < line[1] - 2 || r[1] > line[3] + 2)) { rects.push(line); line=null; }
       line = line ? [Math.min(line[0],r[0]),Math.min(line[1],r[1]),Math.max(line[2],r[2]),Math.max(line[3],r[3])] : [...r];
       text += char.c + (char.lineBreakAfter || char.paragraphBreakAfter || char.spaceAfter ? ' ' : '');
       if (char.lineBreakAfter || char.paragraphBreakAfter) { if(line)rects.push(line);line=null; }
     }
     if (line) rects.push(line);
-    if (!rects.length) throw new Error('Keine PDF-Textposition');
+    if (!rects.length) throw new Error(format('noPosition'));
     return {pageIndex, anchorOffset:start, headOffset:end, text:text.replace(/\s+/g,' ').trim(), position:{pageIndex,rects:rects.map(r=>r.map(n=>Math.round(n*1000)/1000))}};
   }
   function decision(entry, item, current, source) {

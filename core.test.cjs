@@ -26,8 +26,8 @@ assert.deepEqual(c.noteCoding({text:'Context #method\n\n#BARRIER #Method #unknow
 assert.deepEqual(c.noteCoding({text:'#Klima/ÖPNV'},map),{tags:['klima/öpnv'],color:'#5fb236'});
 assert.deepEqual(c.noteCoding({text:'A prose mention of #method'},map),{tags:['method'],color:'#2ea8e5'});
 assert.deepEqual(c.noteCoding({text:'Memo',thread:[{a:'#method'}]},map),{tags:[],color:null});
-assert.throws(()=>c.validateCodeColors([['#method','cyan']]), /Zotero-Palette/);
-assert.throws(()=>c.validateCodeColors([['#method','#ff6666'], ['METHOD','#2ea8e5']]), /bereits vorhanden/);
+assert.throws(()=>c.validateCodeColors([['#method','cyan']]), /Zotero palette/);
+assert.throws(()=>c.validateCodeColors([['#method','#ff6666'], ['METHOD','#2ea8e5']]), /already exists/);
 assert.deepEqual(c.validateCodeColors([]),{});
 
 assert.deepEqual(c.noteCoding({text:'Windows comment\r\nSee (#Method), #Tag.\r\nExtra line.'},map),

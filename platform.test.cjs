@@ -11,13 +11,13 @@ const platforms = {
   WINNT: {paths: path.win32, home: 'C:\\Users\\Test User', root: 'C:\\Users\\Test User\\AppData\\Local\\TextFold'},
 };
 
-function createHost(platform, {env = {}, config, available = []} = {}) {
+function createHost(platform, {env = {}, config, available = [], locale = 'en-US'} = {}) {
   const {paths, home, root} = platforms[platform];
   const profile = paths.join(home, 'profile');
   const directory = paths.join(profile, 'textfold-zotero-sync');
   const files = new Map();
   if (config) files.set(paths.join(directory, 'config.json'), JSON.stringify(config));
-  const Zotero = {initializationPromise: Promise.resolve(), getMainWindows: () => []};
+  const Zotero = {locale, initializationPromise: Promise.resolve(), getMainWindows: () => []};
   const requests = [];
   Zotero.HTTP = {request: async (_method, url) => {
     requests.push(url);
@@ -149,7 +149,7 @@ test('Windows without LOCALAPPDATA can configure a folder from the menu', async 
   assert.equal(service.libraryRoot, null);
   host.nativeFolder.outcome = 0;
   host.nativeFolder.file = 'D:\\Wrong directory';
-  await assert.rejects(service.chooseLibrary({}), /Unterordner/);
+  await assert.rejects(service.chooseLibrary({}), /subfolder/);
   host.nativeFolder.file = custom;
   assert.equal(await service.chooseLibrary({}), custom);
   assert.equal(JSON.parse(host.files.get(host.paths.join(host.directory, 'config.json'))).libraryRoot, custom);
@@ -169,3 +169,30 @@ test('a stored folder overrides the environment, resetting restores TEXTFOLD_DAT
   assert.equal(service.files.size, 0);
   assert.equal(service.config.enabled, true);
 });
+
+for (const [locale, action, header] of [
+  ['zh-CN', '立即同步', '问题：'],
+  ['en-GB', 'Transfer now', 'Question: '],
+  ['de-AT', 'Jetzt übertragen', 'Frage: '],
+  ['fr-FR', 'Transfer now', 'Question: '],
+]) {
+  test(locale + ' localizes the menu, preferences and generated question labels', async () => {
+    const service = await createHost('WINNT', {locale}).start();
+    const labels = [];
+    const element = () => ({
+      append() {}, addEventListener() {},
+      setAttribute(name, value) { if (name === 'label') labels.push(value); },
+    });
+    service.addMenu({document: {
+      getElementById: id => id === 'menu_ToolsPopup' ? element() : null,
+      createXULElement: element,
+    }});
+    assert.equal(labels.at(-1), action);
+    const pane = fs.readFileSync(path.join(__dirname, 'preferences.xhtml'), 'utf8');
+    for (const [, key] of pane.matchAll(/data-tfz-text="([^"]+)"/g)) {
+      assert.ok(service.l10n.text(key).trim());
+    }
+    assert.equal(service.core.annotationComment({ask:{q:'$& <原文>'}}), header + '$& <原文>');
+    assert.equal(service.l10n.savedReason('Notiz zum gesamten Dokument.'), service.l10n.text('wholeDocument'));
+  });
+}

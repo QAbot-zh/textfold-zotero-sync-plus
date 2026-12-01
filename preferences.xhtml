@@ -1,40 +1,40 @@
 <vbox id="tfz-preferences">
   <html:section class="tfz-section" aria-labelledby="tfz-codes-title">
-    <html:h2 id="tfz-codes-title">Codefarben</html:h2>
-    <html:p class="tfz-muted">Zugeordnete Hashtags bestimmen die Farbe der PDF-Anmerkung. Hashtags am Ende der TextFold-Notiz haben Vorrang.</html:p>
+    <html:h2 id="tfz-codes-title" data-tfz-text="colorsTitle"></html:h2>
+    <html:p class="tfz-muted" data-tfz-text="colorsHelp"></html:p>
     <html:div id="tfz-rules"></html:div>
-    <html:p id="tfz-empty" class="tfz-muted">Noch keine Codefarben. Füge einen Hashtag wie #methode hinzu.</html:p>
+    <html:p id="tfz-empty" class="tfz-muted" data-tfz-text="noColors"></html:p>
     <html:div class="tfz-actions">
-      <html:button type="button" id="tfz-add">+ Zuordnung hinzufügen</html:button>
+      <html:button type="button" id="tfz-add" data-tfz-text="addRule"></html:button>
       <html:span class="tfz-spacer"></html:span>
-      <html:button type="button" id="tfz-reset">Verwerfen</html:button>
-      <html:button type="button" id="tfz-save" class="tfz-primary">Speichern</html:button>
+      <html:button type="button" id="tfz-reset" data-tfz-text="reset"></html:button>
+      <html:button type="button" id="tfz-save" class="tfz-primary" data-tfz-text="save"></html:button>
     </html:div>
     <html:p id="tfz-rule-status" class="tfz-feedback" role="status"></html:p>
   </html:section>
   <html:section class="tfz-section" aria-labelledby="tfz-sync-title">
     <html:div class="tfz-section-head">
-      <html:h2 id="tfz-sync-title">Übertragung</html:h2>
-      <html:button type="button" id="tfz-sync">Jetzt übertragen</html:button>
+      <html:h2 id="tfz-sync-title" data-tfz-text="transfer"></html:h2>
+      <html:button type="button" id="tfz-sync" data-tfz-text="transferNow"></html:button>
     </html:div>
-    <html:label class="tfz-check"><html:input type="checkbox" id="tfz-auto"/> Automatisch übertragen</html:label>
+    <html:label class="tfz-check"><html:input type="checkbox" id="tfz-auto"/> <html:span data-tfz-text="automatic"></html:span></html:label>
     <html:dl class="tfz-stats">
-      <html:div><html:dt>PDF-Anmerkungen</html:dt><html:dd id="tfz-annotations">0</html:dd></html:div>
-      <html:div><html:dt>Zotero-Notizen</html:dt><html:dd id="tfz-notes">0</html:dd></html:div>
-      <html:div><html:dt>Letzte Prüfung</html:dt><html:dd id="tfz-time">–</html:dd></html:div>
+      <html:div><html:dt data-tfz-text="annotations"></html:dt><html:dd id="tfz-annotations">0</html:dd></html:div>
+      <html:div><html:dt data-tfz-text="notes"></html:dt><html:dd id="tfz-notes">0</html:dd></html:div>
+      <html:div><html:dt data-tfz-text="lastCheck"></html:dt><html:dd id="tfz-time">–</html:dd></html:div>
     </html:dl>
     <html:p id="tfz-sync-status" class="tfz-feedback" role="status"></html:p>
     <html:details id="tfz-issues" hidden="hidden">
-      <html:summary id="tfz-issues-title">Hinweise</html:summary>
+      <html:summary id="tfz-issues-title" data-tfz-text="issues"></html:summary>
       <html:ul id="tfz-issues-list"></html:ul>
     </html:details>
   </html:section>
   <html:section class="tfz-section" aria-labelledby="tfz-folder-title">
-    <html:h2 id="tfz-folder-title">TextFold-Datenordner</html:h2>
+    <html:h2 id="tfz-folder-title" data-tfz-text="folder"></html:h2>
     <html:p id="tfz-folder" class="tfz-path"></html:p>
     <html:div class="tfz-actions">
-      <html:button type="button" id="tfz-choose">Ordner auswählen…</html:button>
-      <html:button type="button" id="tfz-default">Standard verwenden</html:button>
+      <html:button type="button" id="tfz-choose" data-tfz-text="choose"></html:button>
+      <html:button type="button" id="tfz-default" data-tfz-text="useDefault"></html:button>
     </html:div>
   </html:section>
 </vbox>

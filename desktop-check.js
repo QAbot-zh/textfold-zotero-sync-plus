@@ -89,7 +89,7 @@ async function checkDesktop() {
       check(swatch.checked, 'Click did not select the palette color');
     }
     find('save').click();
-    await waitFor(() => find('rule-status').textContent === 'Codefarben gespeichert.', 'Preferences did not save the mappings');
+    await waitFor(() => find('rule-status').textContent === service.l10n.text('saved'), 'Preferences did not save the mappings');
     preferences.close();
     check(service.report.results[0].key === created.key && annotation.annotationColor === '#ff6666', 'Red did not transfer');
     check(annotation.getTags().map(t => t.tag).sort().join() === 'Methode,grenze,method,tag', 'Expected all comment tags and existing tag');

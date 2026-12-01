@@ -1,10 +1,10 @@
 (() => {
-  const text = {
-    yellow:'Gelb', red:'Rot', green:'Grün', blue:'Blau',
-    purple:'Violett', magenta:'Magenta', orange:'Orange', gray:'Grau',
-  };
   const init = root => {
     const service = Zotero.TextFoldZoteroSync;
+    const {text: t, savedReason, locale} = service.l10n;
+    for (const node of root.querySelectorAll('[data-tfz-text]')) {
+      node.textContent = t(node.dataset.tfzText);
+    }
     const get = id => root.querySelector('#tfz-' + id);
     const make = name => document.createElementNS('http://www.w3.org/1999/xhtml', name);
     const rules = get('rules');
@@ -33,23 +33,23 @@
       get('annotations').textContent = entries.filter(entry => entry.kind === 'annotation').length;
       get('notes').textContent = entries.filter(entry => entry.kind === 'note').length;
       get('auto').checked = !!service.config.enabled;
-      get('folder').textContent = service.libraryRoot || 'Kein TextFold-Datenordner ausgewählt.';
+      get('folder').textContent = service.libraryRoot || t('noFolder');
       get('default').disabled = working || !service.config.libraryRoot;
       for (const id of ['sync', 'auto', 'choose']) get(id).disabled = working;
       const report = service.report;
-      get('time').textContent = report.time ? new Date(report.time).toLocaleString() : '–';
+      get('time').textContent = report.time ? new Date(report.time).toLocaleString(locale) : '–';
       const messages = [
-        ...Object.values(service.state.issues).map(issue => issue.title + ' – ' + issue.reason),
+        ...Object.values(service.state.issues).map(issue => issue.title + ' – ' + savedReason(issue.reason)),
         ...(report.errors || []).map(issue => issue.paper + ' – ' + issue.error),
       ];
       get('issues').hidden = !messages.length;
-      get('issues-title').textContent = 'Hinweise (' + messages.length + ')';
+      get('issues-title').textContent = t('issueCount', messages.length);
       get('issues-list').replaceChildren(...messages.map(value => {
         const item = make('li');
         item.textContent = value;
         return item;
       }));
-      if (report.status === 'waiting-for-textfold') message('sync-status', 'TextFold-Daten fehlen. Öffne TextFold oder wähle den Datenordner.', true);
+      if (report.status === 'waiting-for-textfold') message('sync-status', t('missingData'), true);
     };
     const inputChanged = () => { message('rule-status', ''); refreshRules(); };
     const addRow = (tag = '', color = '#ffd400', focus = false) => {
@@ -58,13 +58,13 @@
       const input = make('input');
       input.type = 'text';
       input.value = tag;
-      input.placeholder = '#methode';
-      input.setAttribute('aria-label', 'Hashtag');
+      input.placeholder = t('exampleTag');
+      input.setAttribute('aria-label', t('hashtag'));
       input.addEventListener('input', inputChanged);
       const group = make('div');
       group.className = 'tfz-color';
       group.setAttribute('role', 'radiogroup');
-      group.setAttribute('aria-label', 'Zotero-Farbe');
+      group.setAttribute('aria-label', t('palette'));
       const name = 'tfz-color-' + ++rowID;
       for (const [key, hex] of Object.entries(service.core.colors)) {
         const swatch = make('input');
@@ -72,15 +72,15 @@
         swatch.name = name;
         swatch.value = hex;
         swatch.checked = hex === color;
-        swatch.title = text[key];
-        swatch.setAttribute('aria-label', text[key]);
+        swatch.title = t(key);
+        swatch.setAttribute('aria-label', t(key));
         swatch.style.setProperty('--tfz-swatch', hex);
         swatch.addEventListener('change', inputChanged);
         group.append(swatch);
       }
       const remove = make('button');
       remove.type = 'button';
-      remove.textContent = 'Entfernen';
+      remove.textContent = t('remove');
       remove.className = 'tfz-quiet';
       remove.addEventListener('click', () => {
         const next = row.nextElementSibling || row.previousElementSibling;
@@ -109,20 +109,20 @@
     get('reset').addEventListener('click', () => { load(); message('rule-status', ''); });
     get('save').addEventListener('click', async () => {
       saving = true;
-      message('rule-status', 'Wird gespeichert und übertragen…');
+      message('rule-status', t('saving'));
       refreshRules();
       try {
         const report = await service.saveCodeColors(values());
         load();
         const review = report.status === 'attention' || report.status === 'waiting-for-textfold';
-        message('rule-status', review ? 'Codefarben gespeichert. Prüfe die Hinweise zur Übertragung.' : 'Codefarben gespeichert.');
+        message('rule-status', review ? t('savedReview') : t('saved'));
       } catch (error) { message('rule-status', error.message, true); }
       finally { saving = false; refreshRules(); refresh(); }
     });
     get('sync').addEventListener('click', () => run(async () => {
-      message('sync-status', 'Übertragung läuft…');
+      message('sync-status', t('transferring'));
       const report = await service.sync({manual:true});
-      const labels = {ok:'Übertragung geprüft.', attention:'Übertragung geprüft. Hinweise beachten.', busy:'Eine Übertragung läuft bereits.'};
+      const labels = {ok:t('checked'), attention:t('attention'), busy:t('busy')};
       message('sync-status', labels[report.status] || '');
     }));
     get('auto').addEventListener('change', event => {
